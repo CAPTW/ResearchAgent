@@ -40,6 +40,11 @@ def test_fields_do_not_require_experimental_paper_or_invent_missing_questions():
         assert fields['method_summary']['value'] == 'preserved e\u0301'
 
 
+def test_common_analysis_fixture_has_no_independent_scheduler_writer(http):
+    worker = http.app.state.topic_schedule_worker
+    assert not worker.enabled and worker._thread is None
+
+
 def test_common_api_keeps_raw_archive_and_database_unchanged_and_owner_private(http, seeded, monkeypatch):
     root = f'/api/topics/{seeded.TOPIC_A_ID}/saved-analyses'
     archive = http.post(root, json=bundle()).json()

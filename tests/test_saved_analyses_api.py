@@ -17,7 +17,10 @@ seeded = test_temporal_memory.seeded
 
 
 @pytest.fixture
-def http(seeded):
+def http(seeded, monkeypatch):
+    # Whole-store read checks must exclude independent background scheduler writes.
+    # Keep this on the shared fixture so importing suites inherit the isolation.
+    monkeypatch.setenv("TOPIC_SCHEDULER_ENABLED", "0")
     app = create_app()
     app.dependency_overrides[require_product_user] = lambda: None
     with TestClient(app) as client:
