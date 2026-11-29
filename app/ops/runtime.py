@@ -376,7 +376,8 @@ def _latest_release_validation_status() -> dict[str, Any]:
             "expected_warnings": expected_warnings,
         }
 
-    steps = payload.get("steps") if isinstance(payload.get("steps"), list) else []
+    steps = payload.get("steps")
+    steps = steps if isinstance(steps, list) else []
     failed_steps = [
         step
         for step in steps
@@ -500,7 +501,8 @@ def _config_health(
     shared_environment: bool,
     release_validation: dict[str, Any],
 ) -> dict[str, Any]:
-    scheduler_backend = scheduler.get("backend") if isinstance(scheduler.get("backend"), dict) else {}
+    scheduler_backend = scheduler.get("backend")
+    scheduler_backend = scheduler_backend if isinstance(scheduler_backend, dict) else {}
     return {
         "contract_version": ENV_CONTRACT_VERSION,
         "auth": {
@@ -608,7 +610,8 @@ def build_deployment_status(
     )
     scheduler_mode = str(scheduler.get("configured_mode") or scheduler.get("mode") or "embedded")
     scheduler_mode_valid = raw_scheduler_mode in SUPPORTED_SCHEDULER_MODES
-    scheduler_backend = scheduler.get("backend") if isinstance(scheduler.get("backend"), dict) else {}
+    scheduler_backend = scheduler.get("backend")
+    scheduler_backend = scheduler_backend if isinstance(scheduler_backend, dict) else {}
     raw_scheduler_runtime_mode = str(
         scheduler_backend.get("configured_runtime_mode_raw")
         or scheduler.get("configured_runtime_mode_raw")

@@ -60,6 +60,15 @@ def current_diagnostics() -> list[verifier.Diagnostic]:
     ]
 
 
+def control_diagnostics() -> list[verifier.Diagnostic]:
+    """Nonempty synthetic input for drift controls, independent of current debt."""
+    return verifier.parse_output("\n".join([ERROR_LINE, ERROR_LINE, NOTE_LINE]))
+
+
+def control_baseline() -> dict[str, object]:
+    return verifier.build_document(REPO, control_diagnostics())
+
+
 def scratch_root(tmp_path: Path) -> Path:
     """A no-Git source copy carrying only what the verifier needs."""
     root = tmp_path / "src"
@@ -236,10 +245,10 @@ class TestBaselineStructure:
         assert BASELINE["classification"] == "mypy_debt_baselined"
 
     def test_the_expected_counts_are_exact(self) -> None:
-        assert BASELINE["error_count"] == 559
-        assert BASELINE["note_count"] == 20
-        assert BASELINE["diagnostic_count"] == 579
-        assert BASELINE["affected_file_count"] == 69
+        assert BASELINE["error_count"] == 0
+        assert BASELINE["note_count"] == 0
+        assert BASELINE["diagnostic_count"] == 0
+        assert BASELINE["affected_file_count"] == 0
 
     def test_counts_reconcile_with_the_issue_array(self) -> None:
         issues = BASELINE["issues"]
@@ -269,7 +278,8 @@ class TestBaselineStructure:
     def test_duplicate_occurrence_indexing_is_zero_based_and_dense(self) -> None:
         duplicates = verifier.parse_output("\n".join([ERROR_LINE] * 3))
         assert [d.occurrence_index for d in duplicates] == [0, 1, 2]
-        assert min(i["occurrence_index"] for i in BASELINE["issues"]) == 0
+        assert min(d.occurrence_index for d in control_diagnostics()) == 0
+        assert all(i["occurrence_index"] >= 0 for i in BASELINE["issues"])
 
     def test_duplicate_indexing_is_independent_of_emission_order(self) -> None:
         other = "app/main.py:99:1: error: other  [misc]"
@@ -394,7 +404,7 @@ class TestComparator:
         assert delta["added"] and delta["contract_drift"]
 
     def test_a_removed_diagnostic_fails(self) -> None:
-        delta = verifier.compare(REPO, BASELINE, current_diagnostics()[1:])
+        delta = verifier.compare(REPO, control_baseline(), control_diagnostics()[1:])
         assert delta["removed"] or delta["contract_drift"]
 
     @pytest.mark.parametrize("field,value", [
@@ -402,32 +412,32 @@ class TestComparator:
         ("code", "totally-different"), ("message", "rewritten message"),
     ])
     def test_a_changed_identity_fails(self, field: str, value: object) -> None:
-        diagnostics = current_diagnostics()
+        diagnostics = control_diagnostics()
         first = diagnostics[0]
         diagnostics[0] = verifier.Diagnostic(**{
             **{k: getattr(first, k) for k in
                ("path", "line", "column", "severity", "code", "message", "occurrence_index")},
             field: value,
         })
-        delta = verifier.compare(REPO, BASELINE, diagnostics)
+        delta = verifier.compare(REPO, control_baseline(), diagnostics)
         assert any(delta[k] for k in ("added", "removed", "changed_identity"))
 
     def test_a_one_line_move_is_not_tolerated(self) -> None:
-        diagnostics = current_diagnostics()
+        diagnostics = control_diagnostics()
         first = diagnostics[0]
         diagnostics[0] = verifier.Diagnostic(
             first.path, first.line + 1, first.column, first.severity, first.code,
             first.message, first.occurrence_index)
-        delta = verifier.compare(REPO, BASELINE, diagnostics)
+        delta = verifier.compare(REPO, control_baseline(), diagnostics)
         assert any(delta[k] for k in ("added", "removed", "changed_identity"))
 
     def test_a_changed_duplicate_count_fails(self) -> None:
-        diagnostics = current_diagnostics()
+        diagnostics = control_diagnostics()
         first = diagnostics[0]
         diagnostics.append(verifier.Diagnostic(
             first.path, first.line, first.column, first.severity, first.code,
             first.message, first.occurrence_index + 1))
-        delta = verifier.compare(REPO, BASELINE, diagnostics)
+        delta = verifier.compare(REPO, control_baseline(), diagnostics)
         assert any(delta.values())
 
     @pytest.mark.parametrize("field,value", [
@@ -506,7 +516,7 @@ class TestBaselineLoading:
             verifier.load_baseline(self.write(tmp_path, mutated(**{field: 7})))
 
     def test_a_stale_issue_breaks_the_issues_digest(self, tmp_path: Path) -> None:
-        document = copy.deepcopy(BASELINE)
+        document = copy.deepcopy(control_baseline())
         document["issues"] = document["issues"][:-1]
         document["diagnostic_count"] -= 1
         document["error_count"] = sum(
@@ -517,7 +527,7 @@ class TestBaselineLoading:
             verifier.load_baseline(self.write(tmp_path, document))
 
     def test_a_tampered_message_breaks_its_own_hash(self, tmp_path: Path) -> None:
-        document = copy.deepcopy(BASELINE)
+        document = copy.deepcopy(control_baseline())
         document["issues"][0]["message"] = "quietly rewritten"
         with pytest.raises(verifier.BaselineError, match="message_sha256"):
             verifier.load_baseline(self.write(tmp_path, document))
@@ -591,7 +601,9 @@ class TestModes:
         before = target.read_bytes()
         monkeypatch.setattr(verifier, "resolve_root", lambda *_a, **_k: root)
         monkeypatch.setattr(verifier, "verify_environment", lambda: None)
-        monkeypatch.setattr(verifier, "collect", lambda _root: current_diagnostics()[2:])
+        verifier.write_baseline(root, verifier.build_document(root, control_diagnostics()))
+        before = target.read_bytes()
+        monkeypatch.setattr(verifier, "collect", lambda _root: control_diagnostics()[2:])
         assert verifier.main(["--check"]) == 1
         assert target.read_bytes() == before
 
@@ -746,12 +758,12 @@ class TestManifestPinReplacedByProperty:
 
     def test_the_baseline_file_matches_the_reviewed_platform_correction(self) -> None:
         assert hashlib.sha256(BASELINE_PATH.read_bytes()).hexdigest() == (
-            "5a2293845942d783196e3c80f72db7dfa602fa462236d35703351e407ab0aac2")
+            "5646134a97e2464bf895e8955c1846609b6358a2c6ebe1edd75bc9d773893353")
 
     def test_the_baseline_identity_fields_are_unchanged(self) -> None:
         assert BASELINE["classification"] == "mypy_debt_baselined"
         assert BASELINE["issues_sha256"] == (
-            "4385d8277fd1e8880e7f83e65d2e70947191f209e228867b4d26821c21b1f73e")
+            "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945")
         assert BASELINE["config_digest"] == (
             "cf7054b5eeb41acd50293b845d17eb68aab73820f4a4f7beb7da24bbfc9f01f5")
         assert verifier.compute_config_digest(REPO) == BASELINE["config_digest"]
@@ -810,3 +822,11 @@ class TestManifestPinReplacedByProperty:
         pins = re.findall(r'\(\s*"([^"]+)",\s*"[0-9a-f]{16}"\s*\)', block[:block.index("])")])
         assert "pyproject.toml" not in pins
         assert "uv.lock" not in pins
+
+
+@pytest.mark.parametrize("line", [ERROR_LINE, NOTE_LINE])
+def test_empty_production_baseline_rejects_first_diagnostic(line: str) -> None:
+    assert BASELINE["issues"] == []
+    assert BASELINE["error_count"] == BASELINE["note_count"] == 0
+    delta = verifier.compare(REPO, BASELINE, verifier.parse_output(line))
+    assert delta["added"] and delta["contract_drift"]

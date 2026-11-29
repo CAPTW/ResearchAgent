@@ -230,10 +230,12 @@ def _openalex_id(value: Any) -> str:
 
 
 def _openalex_location_url(work: dict[str, Any]) -> tuple[str, str]:
-    primary = work.get("primary_location") if isinstance(work.get("primary_location"), dict) else {}
+    primary = work.get("primary_location")
+    primary = primary if isinstance(primary, dict) else {}
     landing = str(primary.get("landing_page_url") or "").strip()
     pdf = str(primary.get("pdf_url") or "").strip()
-    locations = work.get("locations") if isinstance(work.get("locations"), list) else []
+    locations = work.get("locations")
+    locations = locations if isinstance(locations, list) else []
     for location in locations:
         if not isinstance(location, dict):
             continue
@@ -262,7 +264,8 @@ def parse_openalex_results(payload: dict[str, Any]) -> list[dict[str, Any]]:
         for authorship in work.get("authorships") or []:
             if not isinstance(authorship, dict):
                 continue
-            author = authorship.get("author") if isinstance(authorship.get("author"), dict) else {}
+            author = authorship.get("author")
+            author = author if isinstance(author, dict) else {}
             author_name = normalize_ws(str(author.get("display_name") or ""))
             author_institutions: list[str] = []
             for institution in authorship.get("institutions") or []:
@@ -382,7 +385,8 @@ def parse_crossref_results(
     message = payload.get("message")
     if not isinstance(message, dict) or not isinstance(message.get("items"), list):
         raise ValueError("invalid_crossref_payload")
-    results = message.get("items") if isinstance(message.get("items"), list) else []
+    results = message.get("items")
+    results = results if isinstance(results, list) else []
     entries: list[dict[str, Any]] = []
     for work in results:
         if not isinstance(work, dict):
@@ -511,7 +515,7 @@ def retrieve_from_profile(
             for index, query in enumerate(queries):
                 queries_attempted += 1
                 search_query = build_query(categories, query)
-                params = {
+                params: dict[str, Any] = {
                     "search_query": search_query,
                     "start": 0,
                     "max_results": max_results,
@@ -551,7 +555,7 @@ def retrieve_from_profile(
                 openalex_sort = f"{openalex_sort}:asc"
             for index, query in enumerate(queries):
                 queries_attempted += 1
-                params: dict[str, Any] = {
+                params = {
                     "search": query,
                     "per-page": max(1, min(200, max_results)),
                 }
@@ -590,7 +594,7 @@ def retrieve_from_profile(
             }.get(sort_by)
             for index, query in enumerate(queries):
                 queries_attempted += 1
-                params: dict[str, Any] = {
+                params = {
                     "query": query,
                     "rows": max(1, min(200, max_results)),
                 }

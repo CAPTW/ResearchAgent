@@ -67,7 +67,7 @@ def _build_preview_blocks(preview: dict[str, Any], outline_sections: list[dict[s
     target_index = preview.get("effective_target", {}).get("target_index")
     target_section = outline_sections[target_index] if isinstance(target_index, int) and 0 <= target_index < len(outline_sections) else None
     target_excerpt = _outline_section_excerpt(target_section)
-    if target_excerpt:
+    if target_excerpt and target_section is not None:
         blocks.append(
             {
                 "label": f"Target · {target_section.get('title', 'section')}",
@@ -179,7 +179,8 @@ def _normalize_structured_patch_block(block: dict[str, Any], *, index: int) -> d
 def _normalize_structured_patch(payload: dict[str, Any] | None) -> dict[str, Any] | None:
     if not isinstance(payload, dict):
         return None
-    target_resolution = payload.get("target_resolution") if isinstance(payload.get("target_resolution"), dict) else {}
+    target_resolution = payload.get("target_resolution")
+    target_resolution = target_resolution if isinstance(target_resolution, dict) else {}
     normalized = {
         "candidate_id": payload.get("candidate_id"),
         "merge_intent": str(payload.get("merge_intent") or "create_candidate_section"),
@@ -245,7 +246,8 @@ def _normalize_action_request(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_candidate(run_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-    request = _normalize_action_request(payload.get("request") if isinstance(payload.get("request"), dict) else payload)
+    raw_request = payload.get("request")
+    request = _normalize_action_request(raw_request if isinstance(raw_request, dict) else payload)
     structured_patch = _normalize_structured_patch(payload.get("structured_patch"))
     return {
         "candidate_id": str(payload.get("candidate_id") or payload.get("action_id") or ""),
@@ -261,7 +263,7 @@ def _normalize_candidate(run_id: str, payload: dict[str, Any]) -> dict[str, Any]
         "target_section_id": payload.get("target_section_id"),
         "target_section_title": payload.get("target_section_title"),
         "target_index": payload.get("target_index"),
-        "merge_intent": payload.get("merge_intent") or MERGE_INTENT_BY_ACTION_TYPE.get(request.get("action_type"), "create_candidate_section"),
+        "merge_intent": payload.get("merge_intent") or MERGE_INTENT_BY_ACTION_TYPE.get(request.get("action_type") or "", "create_candidate_section"),
         "preview_blocks": [
             _normalize_preview_block(block, index=index)
             for index, block in enumerate(payload.get("preview_blocks", []), start=1)
@@ -613,7 +615,7 @@ def preview_workspace_action(
     else:
         proposed_section = candidate_section
 
-    merge_intent = MERGE_INTENT_BY_ACTION_TYPE.get(action_type, "create_candidate_section")
+    merge_intent = MERGE_INTENT_BY_ACTION_TYPE.get(action_type or "", "create_candidate_section")
     target_section = sections[target_index] if isinstance(target_index, int) and 0 <= target_index < len(sections) else None
     patch_preview = outline_history.build_body_patch_preview(
         merge_intent=merge_intent,
@@ -722,7 +724,7 @@ def _plan_workspace_action(
     sections = [dict(section) for section in outline.get("sections", [])]
     target_index = preview["effective_target"].get("target_index")
     action_type = preview["action_type"]
-    merge_intent = MERGE_INTENT_BY_ACTION_TYPE.get(action_type, "create_candidate_section")
+    merge_intent = MERGE_INTENT_BY_ACTION_TYPE.get(action_type or "", "create_candidate_section")
     provenance = preview["provenance"]
     proposed_section = preview.get("proposed_section")
     applied_warnings = list(preview.get("warnings", []))
@@ -758,6 +760,8 @@ def _plan_workspace_action(
     elif action_type == "append_to_target_section":
         if not isinstance(target_index, int) or target_index < 0:
             raise RuntimeError("Target section was not found for append_to_target_section.")
+        if not isinstance(proposed_section, dict):
+            raise RuntimeError("Append action requires a proposed section.")
         appended = dict(sections[target_index])
         appended.update(
             {
@@ -773,6 +777,8 @@ def _plan_workspace_action(
     elif action_type == "replace_section_draft":
         if not isinstance(target_index, int) or target_index < 0:
             raise RuntimeError("Target section was not found for replace_section_draft.")
+        if not isinstance(proposed_section, dict):
+            raise RuntimeError("Replace action requires a proposed section.")
         replaced = dict(sections[target_index])
         replaced.update(
             {
@@ -1063,7 +1069,7 @@ def apply_workspace_action(run_id: str, payload: dict[str, Any]) -> dict[str, An
         history_entries=[plan["history_entry"]],
         kind=report_transaction.KIND_SINGLE_APPLY,
         candidate_ids=[],
-        editing_session_ids=[payload.get("editing_session_id")] if payload.get("editing_session_id") else [],
+        editing_session_ids=[session_id] if (session_id := payload.get("editing_session_id")) else [],
     )
     saved_outline = commit["outline"]
     preview_payload = reporting.build_preview(run_id, outline=saved_outline)
@@ -1163,7 +1169,7 @@ def stage_workspace_action(run_id: str, payload: dict[str, Any]) -> dict[str, An
             "target_section_id": preview.get("effective_target", {}).get("target_section_id") or request_payload.get("target_section_id"),
             "target_section_title": preview.get("effective_target", {}).get("target_section_title"),
             "target_index": preview.get("effective_target", {}).get("target_index"),
-            "merge_intent": MERGE_INTENT_BY_ACTION_TYPE.get(request_payload.get("action_type"), "create_candidate_section"),
+            "merge_intent": MERGE_INTENT_BY_ACTION_TYPE.get(request_payload.get("action_type") or "", "create_candidate_section"),
             "preview_blocks": preview.get("preview_blocks", []),
             "changed_block_count": preview.get("changed_block_count", 0),
             "citation_delta": preview.get("citation_delta", {"left_count": 0, "right_count": 0, "delta": 0, "notes": []}),
@@ -1336,7 +1342,8 @@ def _patch_anchor_summary(structured_patch: dict[str, Any] | None) -> str | None
 def _patch_target_resolution_summary(structured_patch: dict[str, Any] | None) -> str | None:
     if not isinstance(structured_patch, dict):
         return None
-    target_resolution = structured_patch.get("target_resolution") if isinstance(structured_patch.get("target_resolution"), dict) else {}
+    target_resolution = structured_patch.get("target_resolution")
+    target_resolution = target_resolution if isinstance(target_resolution, dict) else {}
     mode = str(target_resolution.get("resolution_mode") or "fallback")
     confidence = float(target_resolution.get("resolution_confidence", 0.0) or 0.0)
     original_target = target_resolution.get("original_target_section_id") or "none"
@@ -1394,7 +1401,8 @@ def _candidate_runtime_assessment(
     confirm_destructive: bool = False,
 ) -> dict[str, Any]:
     candidate_id = str(item.get("candidate_id") or preview.get("action_id") or preview.get("candidate_id") or "")
-    structured_patch = preview.get("structured_patch") if isinstance(preview.get("structured_patch"), dict) else _normalize_structured_patch(item.get("structured_patch"))
+    structured_patch = preview.get("structured_patch")
+    structured_patch = structured_patch if isinstance(structured_patch, dict) else _normalize_structured_patch(item.get("structured_patch"))
     duplicate_target_candidate_ids = [str(value) for value in (duplicate_target_candidate_ids or []) if str(value).strip()]
     candidate_warnings = [str(value) for value in preview.get("warnings", []) if str(value).strip()]
     candidate_warnings.extend(str(value) for value in preview.get("missing_artifacts", []) if str(value).strip())
@@ -2726,6 +2734,8 @@ def apply_staged_workspace_actions(
 
     for item in selected_items:
         candidate_id = item.get("candidate_id")
+        if not isinstance(candidate_id, str) or not candidate_id:
+            raise RuntimeError("Staged merge candidate must have a nonempty string ID.")
         if candidate_id in seen_candidate_ids:
             raise RuntimeError(f"{candidate_id}: duplicate staged merge candidate in batch.")
         seen_candidate_ids.add(candidate_id)
@@ -2771,9 +2781,9 @@ def apply_staged_workspace_actions(
         session_ids = [editing_session_id]
     else:
         session_ids = [
-            item.get("editing_session_id")
+            session_id
             for item in selected_items
-            if item.get("candidate_id") in applied_ids and item.get("editing_session_id")
+            if item.get("candidate_id") in applied_ids and (session_id := item.get("editing_session_id"))
         ]
     commit = _commit_outline_transaction(
         run_id,

@@ -1063,9 +1063,12 @@ def _expected_run_record(draft: NormalizedProviderReportDraft, *, created_at: st
 def _run_record_matches_expected(run: Mapping[str, Any] | None, draft: NormalizedProviderReportDraft) -> bool:
     if not run:
         return False
-    artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), Mapping) else {}
-    request = run.get("request") if isinstance(run.get("request"), Mapping) else {}
-    provider_report = run.get("provider_report") if isinstance(run.get("provider_report"), Mapping) else {}
+    artifacts = run.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, Mapping) else {}
+    request = run.get("request")
+    request = request if isinstance(request, Mapping) else {}
+    provider_report = run.get("provider_report")
+    provider_report = provider_report if isinstance(provider_report, Mapping) else {}
     return all(
         [
             run.get("run_id") == draft.provider_report_draft_id,

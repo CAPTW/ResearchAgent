@@ -1,0 +1,18 @@
+[
+  {"name":"null is unrecorded","input":null,"state":"UNRECORDED","value":null},
+  {"name":"blank is unrecorded","input":" \n","state":"UNRECORDED","value":" \n"},
+  {"name":"empty list is unrecorded","input":[],"state":"UNRECORDED","value":[]},
+  {"name":"blank list is unrecorded","input":[""," "],"state":"UNRECORDED","value":[""," "]},
+  {"name":"zero is not text","input":0,"state":"FORMAT_UNKNOWN","value":null},
+  {"name":"false is not a negative finding","input":false,"state":"FORMAT_UNKNOWN","value":null},
+  {"name":"unassessed is distinct","input":"NOT_ASSESSED","state":"NOT_ASSESSED","value":null},
+  {"name":"exact unicode","input":"e\u0301 조건","state":"RECORDED","value":"e\u0301 조건"},
+  {"name":"partial list preserves gaps","input":["","question"],"state":"RECORDED","value":["","question"]},
+  {"name":"unknown object is not a finding","input":{"state":"NOT_FOUND"},"state":"FORMAT_UNKNOWN","value":null},
+  {"name":"negative needs scope","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":"NOT_FOUND","origin":"MODEL_INTERPRETATION","value":null,"scope":""},"state":"FORMAT_UNKNOWN","value":null},
+  {"name":"recorded absence within excerpt","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":"NOT_FOUND","origin":"MODEL_INTERPRETATION","value":null,"scope":"selected excerpt"},"state":"NOT_FOUND","value":null},
+  {"name":"explicit inapplicable judgment","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":"NOT_APPLICABLE","origin":"HUMAN_JUDGMENT","value":null,"scope":"theoretical proof"},"state":"NOT_APPLICABLE","value":null},
+  {"name":"partial extraction retains text","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":"EXTRACTION_INCOMPLETE","origin":"SOURCE_STATEMENT_RECORDED","value":"first page only","scope":"page one"},"state":"EXTRACTION_INCOMPLETE","value":"first page only"},
+  {"name":"negative with text conflicts","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":"NOT_FOUND","origin":"MODEL_INTERPRETATION","value":"a result","scope":"excerpt"},"state":"FORMAT_UNKNOWN","value":null},
+  {"name":"invalid enum shape","input":{"schema_version":"COMMON_ANALYSIS_FIELD_V1","state":[],"origin":{},"value":null,"scope":"excerpt"},"state":"FORMAT_UNKNOWN","value":null}
+]

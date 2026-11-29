@@ -566,7 +566,7 @@ def _ensure_state() -> dict[str, Any]:
 
 def _load_state() -> dict[str, Any]:
     _ensure_state()
-    state = load_json_state(
+    state: dict[str, object] = load_json_state(
         _workspace_path(),
         state_name=STATE_NAME,
         expected_type=dict,
@@ -645,7 +645,8 @@ def _workspace_runs(topic_id: str, state: dict[str, Any]) -> list[dict[str, Any]
     rows: list[dict[str, Any]] = []
     live_run_ids: set[str] = set()
     for run in list_run_records(limit=None):
-        workspace = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
+        workspace = run.get("workspace")
+        workspace = workspace if isinstance(workspace, dict) else {}
         if workspace.get("topic_id") != topic_id:
             continue
         snapshot = snapshot_by_id.get(str(workspace.get("snapshot_id") or ""))
@@ -797,7 +798,7 @@ def get_workspace() -> dict[str, Any]:
     details = [_topic_detail(state, topic) for topic in state["topics"]]
     details.sort(key=lambda item: (bool(item.get("archived")), str(item.get("display_name") or "").lower()))
     active_topics = [item for item in details if not item.get("archived")]
-    active_snapshots = [item.get("active_snapshot") for item in active_topics if item.get("active_snapshot")]
+    active_snapshots = [snapshot for item in active_topics if (snapshot := item.get("active_snapshot"))]
     all_runs = [run for topic in details for run in topic["runs"]]
     recent_lineage = sorted(all_runs, key=lambda row: str(row.get("created_at") or ""), reverse=True)[:8]
     living_totals = prototype_living_topics.workspace_totals(state)
@@ -1185,7 +1186,8 @@ def _attach_workspace_to_run(
     provider_calls: int = 0,
 ) -> dict[str, Any]:
     run = load_run_record(run_id)
-    existing = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
+    existing = run.get("workspace")
+    existing = existing if isinstance(existing, dict) else {}
     if existing and (
         existing.get("topic_id") != topic["topic_id"] or existing.get("snapshot_id") != snapshot["snapshot_id"]
     ):

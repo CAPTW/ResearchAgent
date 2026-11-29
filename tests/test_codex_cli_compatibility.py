@@ -59,7 +59,12 @@ else: raise AssertionError('unexpected command')
     home.mkdir()
     (home / "auth.json").write_text("private original credentials must not be read", encoding="utf-8")
     (home / "config.toml").write_text("private original configuration must not be read", encoding="utf-8")
-    config = dict(schema_version="CODEX_JOURNAL_PREVIEW_CONFIG_V1", launcher=[str(Path(sys.executable).resolve()), str(script)],
+    # Windows venv python.exe is a redirector inside the checkout, unlike the
+    # resolved Unix venv symlink. The fake CLI uses only stdlib; launch the same
+    # interpreter's external base executable without weakening the product gate.
+    executable = Path(getattr(sys, "_base_executable", sys.executable)).resolve()
+    assert not executable.is_relative_to(service._REPO)
+    config = dict(schema_version="CODEX_JOURNAL_PREVIEW_CONFIG_V1", launcher=[str(executable), str(script)],
         environment=dict(CODEX_HOME=str(home), PATH="private original path", HOME=str(home),
                          **{key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}),
         workspace=str(root / "original-workspace"), reasoning_effort="low", timeout_seconds=30.0)
@@ -189,6 +194,22 @@ def test_launcher_inside_original_profile_is_refused_without_read(tmp_path, monk
     def guarded(self, *args, **kwargs):
         if self == Path(config["launcher"][1]):
             pytest.fail("Launcher inside profile must be rejected before hashing")
+        return real_open(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "open", guarded)
+    with pytest.raises(ValueError, match="configuration_invalid"):
+        service.inspect(path, tmp_path / "scratch")
+    assert calls(path) == []
+
+
+def test_launcher_inside_checkout_is_still_refused_before_hashing(tmp_path, monkeypatch):
+    path, config = fixture_config(tmp_path / "fake")
+    internal = service._REPO / "app/main.py"
+    config["launcher"][1] = str(internal)
+    path.write_text(json.dumps(config), encoding="utf-8")
+    real_open = Path.open
+    def guarded(self, *args, **kwargs):
+        if self == internal:
+            pytest.fail("A checkout launcher must be rejected before hashing")
         return real_open(self, *args, **kwargs)
     monkeypatch.setattr(Path, "open", guarded)
     with pytest.raises(ValueError, match="configuration_invalid"):

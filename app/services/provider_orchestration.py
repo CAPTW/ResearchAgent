@@ -982,7 +982,7 @@ def execute_provider_orchestration_fixture_plan(
     reason_codes.extend([reason for step in executed_steps for reason in step.get("reasonCodes") or []])
     skipped_count = sum(1 for step in executed_steps if step.get("executionStatus") in {"skipped", "blocked", "preview_only"})
     executed_count = sum(1 for step in executed_steps if step.get("executionStatus") == "executed_fixture")
-    payload = {
+    payload: dict[str, object] = {
         "executionId": _execution_id(workflow),
         "planId": str(resolved_plan.get("planId") or f"provider-orchestration-plan-{workflow.replace('_', '-')}"),
         "workflowType": workflow,
@@ -2356,7 +2356,8 @@ def scale_provider_weight(value: Any) -> int:
         raise ValueError("weight_invalid") from None
     if not decimal_value.is_finite() or decimal_value < 0 or decimal_value > Decimal("1000000"):
         raise ValueError("weight_invalid")
-    if decimal_value.as_tuple().exponent < -6:
+    exponent = decimal_value.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent < -6:
         raise ValueError("weight_invalid")
     scaled = decimal_value * 1_000_000
     if scaled != scaled.to_integral_value():
@@ -2649,7 +2650,7 @@ def build_provider_multi_backend_routing_preview(
 
     selected_provider_id = selected.provider_id if selected is not None else None
     selected_surface_id = selected.surface_id if selected is not None else None
-    selected_candidate = candidate_by_identity.get((selected_provider_id, selected_surface_id)) if selected is not None else None
+    selected_candidate = candidate_by_identity.get((selected.provider_id, selected.surface_id)) if selected is not None else None
     selected_proof_id = selected_candidate.proof_id if selected_candidate is not None else None
     selected_identity = (
         f"{selected_provider_id}/{selected_surface_id}"

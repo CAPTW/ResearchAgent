@@ -3,7 +3,7 @@ from __future__ import annotations
 import calendar
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo as TimeZone
 import errno
 import hashlib
 import json
@@ -790,11 +790,11 @@ class QueueSchedulerBackend(DbSchedulerBackend):
                     if str(schedule.get("schedule_id") or "").strip() in due_id_set:
                         self._enqueue_due_schedule(connection, schedule, enqueued_at=resolved_now)
                 for schedule_id in due_schedule_ids:
-                    schedule = next(
+                    leased_schedule = next(
                         (item for item in schedules if str(item.get("schedule_id") or "").strip() == schedule_id),
                         None,
                     )
-                    if schedule is not None and self._lease_queue_item(connection, schedule, now=resolved_now, worker_id=worker_id):
+                    if leased_schedule is not None and self._lease_queue_item(connection, leased_schedule, now=resolved_now, worker_id=worker_id):
                         leased_schedule_ids.append(schedule_id)
                 connection.execute("COMMIT")
             except Exception:
@@ -974,7 +974,7 @@ def _configured_backend(backend: SchedulerBackend, config: dict[str, Any]) -> Co
     return ConfiguredSchedulerBackend(backend, config)
 
 
-def get_scheduler_backend(mode: str | None = None) -> SchedulerBackend:
+def get_scheduler_backend(mode: str | None = None) -> ConfiguredSchedulerBackend:
     config = _scheduler_runtime_config(mode)
     requested = str(config["mode"])
     if not config["valid"]:
@@ -1448,7 +1448,7 @@ def _parse_iso_datetime(value: str | None) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
-def _timezone_from_name(name: str | None):
+def _timezone_from_name(name: str | None) -> TimeZone:
     resolved_name = str(name or DEFAULT_SCHEDULE_TIMEZONE)
     try:
         return ZoneInfo(resolved_name)
@@ -1557,7 +1557,7 @@ def cadence_label(cadence: str) -> str:
     return f"매월 {int(parsed['day'])}일 {time_label}"
 
 
-def _monthly_candidate(year: int, month: int, day: int, hour: int, minute: int, tzinfo: ZoneInfo) -> datetime:
+def _monthly_candidate(year: int, month: int, day: int, hour: int, minute: int, tzinfo: TimeZone) -> datetime:
     last_day = calendar.monthrange(year, month)[1]
     safe_day = min(max(day, 1), last_day)
     return datetime(year, month, safe_day, hour, minute, tzinfo=tzinfo)
@@ -1572,8 +1572,9 @@ def compute_next_run_at(
     inclusive: bool = False,
 ) -> str:
     parsed = _parse_cadence(cadence)
-    resolved_now = (now or _utc_now()).astimezone(_timezone_from_name(timezone_name))
-    base = (reference or resolved_now).astimezone(_timezone_from_name(timezone_name))
+    resolved_timezone = _timezone_from_name(timezone_name)
+    resolved_now = (now or _utc_now()).astimezone(resolved_timezone)
+    base = (reference or resolved_now).astimezone(resolved_timezone)
     compare_op = (lambda candidate, point: candidate < point) if inclusive else (lambda candidate, point: candidate <= point)
 
     if parsed["kind"] == "daily":
@@ -1595,11 +1596,11 @@ def compute_next_run_at(
             candidate += timedelta(days=7)
         return candidate.astimezone(timezone.utc).isoformat()
 
-    candidate = _monthly_candidate(base.year, base.month, int(parsed["day"]), int(parsed["hour"]), int(parsed["minute"]), base.tzinfo)
+    candidate = _monthly_candidate(base.year, base.month, int(parsed["day"]), int(parsed["hour"]), int(parsed["minute"]), resolved_timezone)
     while compare_op(candidate, base):
         year = candidate.year + (1 if candidate.month == 12 else 0)
         month = 1 if candidate.month == 12 else candidate.month + 1
-        candidate = _monthly_candidate(year, month, int(parsed["day"]), int(parsed["hour"]), int(parsed["minute"]), base.tzinfo)
+        candidate = _monthly_candidate(year, month, int(parsed["day"]), int(parsed["hour"]), int(parsed["minute"]), resolved_timezone)
     return candidate.astimezone(timezone.utc).isoformat()
 
 
@@ -2183,7 +2184,7 @@ def authorize_topic_schedule(
     )
 
 
-def _load_task_definitions_read_only(backend: SchedulerBackend) -> list[dict[str, Any]]:
+def _load_task_definitions_read_only(backend: SchedulerBackend | ConfiguredSchedulerBackend) -> list[dict[str, Any]]:
     if backend.mode in {SCHEDULER_RUNTIME_MODE, "legacy_file_read_only"}:
         lock_status = _lock_file_status()
         if lock_status.get("locked"):
@@ -2701,18 +2702,18 @@ def run_scheduler_cycle(*, now: datetime | None = None, recover_orphans: bool = 
                 raw_schedules = backend.load_task_definitions()
             except Exception as exc:
                 raw_schedules = backend.load_task_definitions()
-                schedule = next(
+                failed_schedule = next(
                     (item for item in raw_schedules if str(item.get("schedule_id") or "").strip() == schedule_id),
                     None,
                 )
-                if schedule is not None:
-                    schedule["scheduler_state"] = "failed"
-                    schedule["last_error"] = str(exc)
-                    schedule["last_failure_at"] = iso_now_utc()
-                    schedule["last_failure_message"] = str(exc)
-                    backend.release_dispatch_lease(schedule)
-                    schedule["updated_at"] = iso_now_utc()
-                    topic_notifications.emit_schedule_failure_notification(schedule, error=str(exc))
+                if failed_schedule is not None:
+                    failed_schedule["scheduler_state"] = "failed"
+                    failed_schedule["last_error"] = str(exc)
+                    failed_schedule["last_failure_at"] = iso_now_utc()
+                    failed_schedule["last_failure_message"] = str(exc)
+                    backend.release_dispatch_lease(failed_schedule)
+                    failed_schedule["updated_at"] = iso_now_utc()
+                    topic_notifications.emit_schedule_failure_notification(failed_schedule, error=str(exc))
                 errors.append(f"{schedule_id}: {exc}")
 
         backend.save_task_definitions(raw_schedules)
@@ -2904,7 +2905,7 @@ def get_scheduler_runtime_status(
         runtime_mode_status = "degraded"
         operator_message = "distributed multi-node scheduler is not implemented; use single-node/shared-DB worker modes only."
     if not include_resource_activity:
-        schedules_for_summary = []
+        schedules_for_summary: list[dict[str, object]] = []
     elif resolved_actor is not None and resolved_actor.auth_mode == "disabled":
         try:
             schedules_for_summary = (
@@ -2926,7 +2927,8 @@ def get_scheduler_runtime_status(
             )
     schedule_summary = _schedule_runtime_summary(now=now, schedules=schedules_for_summary)
     backend_descriptor = backend.descriptor()
-    queue_summary = backend_descriptor.get("queue") if isinstance(backend_descriptor.get("queue"), dict) else None
+    queue_summary = backend_descriptor.get("queue")
+    queue_summary = queue_summary if isinstance(queue_summary, dict) else None
     queue_backend_status = "available" if backend.mode == QUEUE_SCHEDULER_RUNTIME_MODE and backend.available else "not_selected"
     configured_runtime = str(backend_descriptor.get("configured_runtime_mode") or "")
     if configured_runtime == QUEUE_SCHEDULER_RUNTIME_MODE and not backend.available:
@@ -3034,7 +3036,8 @@ def get_scheduler_runtime_status(
 
 def scheduler_preflight_check(*, runtime_mode: str | None = None, expected_mode: str = "external") -> dict[str, Any]:
     status = get_scheduler_runtime_status(expected_mode=expected_mode, runtime_mode=runtime_mode)
-    backend = status.get("backend") if isinstance(status.get("backend"), dict) else {}
+    backend = status.get("backend")
+    backend = backend if isinstance(backend, dict) else {}
     schedule_store_lock = schedule_store_lock_preflight(recover_stale=False)
     blocking_reasons: list[str] = []
     if status.get("configured_runtime_mode_valid") is False:

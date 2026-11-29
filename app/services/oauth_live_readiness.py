@@ -196,7 +196,8 @@ def _account_link_health_check(account_link_health: dict[str, Any]) -> dict[str,
 
 def _session_policy_check(session_policy: dict[str, Any]) -> dict[str, Any]:
     denied = set(str(item) for item in session_policy.get("deniedByPolicy") or [])
-    sources = session_policy.get("capabilitySources") if isinstance(session_policy.get("capabilitySources"), dict) else {}
+    sources = session_policy.get("capabilitySources")
+    sources = sources if isinstance(sources, dict) else {}
     unsafe_source_grants = [
         capability
         for capability in UNSAFE_POLICY_CAPABILITIES
@@ -770,11 +771,9 @@ def _session_policy_for_account_link_health(
     # Health inspection may observe corrupt/unsafe records, but the capability
     # policy must never consume that partial prefix. Treat the link set as
     # unavailable and preserve operator-role-only permissions.
-    account_links = [] if health.get("healthStatus") == "errors" else None
-    return oauth_account_links.build_session_capability_policy(
-        identity,
-        account_links=account_links,
-    )
+    if health.get("healthStatus") == "errors":
+        return oauth_account_links.build_session_capability_policy(identity, account_links=[])
+    return oauth_account_links.build_session_capability_policy(identity)
 
 
 def build_preflight_package(

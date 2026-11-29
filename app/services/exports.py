@@ -253,8 +253,19 @@ def _artifact_metadata(
     if status in {"ready", "completed"}:
         effective_status = "completed" if file_exists else "unavailable"
     source_version = source_markdown_version or version
-    workspace = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
+    workspace = run.get("workspace")
+    workspace = workspace if isinstance(workspace, dict) else {}
     topic_id = workspace.get("topic_id") or run.get("topic_profile_id")
+    provenance_summary: dict[str, object] = {
+            "source_run_id": run_id,
+            "source_report_id": run_id,
+            "source_topic_id": topic_id,
+            "source_corpus_snapshot_id": workspace.get("snapshot_id"),
+            "source_evidence_set_digest": workspace.get("evidence_set_digest"),
+            "source_export_id": export_id,
+            "source_markdown_version_id": (source_version or {}).get("version_id"),
+            "metadata_source": metadata_source,
+        }
     record = {
         "export_id": export_id,
         "artifact_id": export_id,
@@ -283,16 +294,7 @@ def _artifact_metadata(
         "status": effective_status,
         "error_message": error_message,
         "immutable": immutable,
-        "provenance_summary": {
-            "source_run_id": run_id,
-            "source_report_id": run_id,
-            "source_topic_id": topic_id,
-            "source_corpus_snapshot_id": workspace.get("snapshot_id"),
-            "source_evidence_set_digest": workspace.get("evidence_set_digest"),
-            "source_export_id": export_id,
-            "source_markdown_version_id": (source_version or {}).get("version_id"),
-            "metadata_source": metadata_source,
-        },
+        "provenance_summary": provenance_summary,
     }
     if source_version:
         for field in (
@@ -305,7 +307,7 @@ def _artifact_metadata(
         ):
             if field in source_version:
                 record[field] = source_version.get(field)
-                record["provenance_summary"][field] = source_version.get(field)
+                provenance_summary[field] = source_version.get(field)
     return record
 
 

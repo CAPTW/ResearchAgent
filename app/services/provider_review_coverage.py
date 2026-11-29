@@ -30,8 +30,10 @@ def draft_key(value: dict[str, Any]) -> str:
 def provider_metadata(draft: dict[str, Any] | None) -> dict[str, Any]:
     if not draft:
         return {}
-    validation = draft.get("validation") if isinstance(draft.get("validation"), dict) else {}
-    return validation.get("provider") if isinstance(validation.get("provider"), dict) else {}
+    validation = draft.get("validation")
+    validation = validation if isinstance(validation, dict) else {}
+    provider = validation.get("provider")
+    return provider if isinstance(provider, dict) else {}
 
 
 def origin_bucket(draft_or_provider: dict[str, Any] | None) -> str:
@@ -67,9 +69,12 @@ def _is_provider_orchestrated(draft: dict[str, Any]) -> bool:
 
 
 def _is_m4_validated_accepted_draft(draft: dict[str, Any]) -> bool:
-    validation = draft.get("validation") if isinstance(draft.get("validation"), dict) else {}
-    body = draft.get("draft") if isinstance(draft.get("draft"), dict) else {}
-    cited_ids = body.get("cited_evidence_span_ids") if isinstance(body.get("cited_evidence_span_ids"), list) else []
+    validation = draft.get("validation")
+    validation = validation if isinstance(validation, dict) else {}
+    body = draft.get("draft")
+    body = body if isinstance(body, dict) else {}
+    cited_ids = body.get("cited_evidence_span_ids")
+    cited_ids = cited_ids if isinstance(cited_ids, list) else []
     return (
         draft.get("status") == "accepted"
         and validation.get("status") == "accepted"

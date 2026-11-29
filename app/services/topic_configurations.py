@@ -89,10 +89,13 @@ def _bounded_float(value: Any, fallback: float, *, minimum: float, maximum: floa
 
 
 def _provider_config(profile: dict[str, Any]) -> dict[str, Any]:
-    source_settings = profile.get("source_settings") if isinstance(profile.get("source_settings"), dict) else {}
-    providers = source_settings.get("providers") if isinstance(source_settings.get("providers"), dict) else {}
+    source_settings = profile.get("source_settings")
+    source_settings = source_settings if isinstance(source_settings, dict) else {}
+    providers = source_settings.get("providers")
+    providers = providers if isinstance(providers, dict) else {}
     provider = str(profile.get("source_provider") or source_settings.get("defaultProvider") or "arxiv").strip().lower() or "arxiv"
-    config = providers.get(provider) if isinstance(providers.get(provider), dict) else {}
+    config = providers.get(provider)
+    config = config if isinstance(config, dict) else {}
     return config
 
 
@@ -120,7 +123,8 @@ def _string_list(value: Any) -> list[str]:
 
 
 def _operation_config(profile: dict[str, Any]) -> dict[str, Any]:
-    return deepcopy(profile.get("operations_config")) if isinstance(profile.get("operations_config"), dict) else {}
+    config = profile.get("operations_config")
+    return deepcopy(config) if isinstance(config, dict) else {}
 
 
 def _snake_to_camel_config(raw: dict[str, Any]) -> dict[str, Any]:

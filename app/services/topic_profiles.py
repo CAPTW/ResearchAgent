@@ -409,9 +409,9 @@ def _patched_profile(updated: dict[str, Any], payload: dict[str, Any]) -> dict[s
         for field in ("queries", "categories"):
             if field in payload and payload[field] is not None:
                 updated[field] = [str(item).strip() for item in payload[field] if str(item).strip()]
-        for field, default in (("max_results", 60), ("top_papers", 3), ("weekly_top", 15)):
+        for field, numeric_default in (("max_results", 60), ("top_papers", 3), ("weekly_top", 15)):
             if field in payload and payload[field] is not None:
-                updated[field] = int(payload[field] or default)
+                updated[field] = int(payload[field] or numeric_default)
         for field, default in (
             ("source_provider", DEFAULT_SOURCE_PROVIDER),
             ("arxiv_sort_by", DEFAULT_ARXIV_SORT_BY),
@@ -428,7 +428,8 @@ def _patched_profile(updated: dict[str, Any], payload: dict[str, Any]) -> dict[s
             for field in ("queries", "categories", "max_results", "source_provider", "arxiv_sort_by", "arxiv_sort_order", "source_settings")
         ):
             source_config.validate_requested_source_settings(payload.get("source_settings"))
-            raw_source_settings = deepcopy(updated.get("source_settings") if isinstance(updated.get("source_settings"), dict) else {})
+            source_settings_value = updated.get("source_settings")
+            raw_source_settings = deepcopy(source_settings_value) if isinstance(source_settings_value, dict) else {}
             raw_providers = raw_source_settings.setdefault("providers", {})
             raw_arxiv = raw_providers.setdefault("arxiv", {})
             if "queries" in payload and payload["queries"] is not None:

@@ -91,7 +91,8 @@ def _evidence_refs(reviews: list[dict[str, Any]]) -> tuple[str, ...]:
     refs: list[str] = []
     for review in reviews:
         paper_id = str(review.get("paper_id") or "").strip()
-        spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+        spans = review.get("evidence_spans")
+        spans = spans if isinstance(spans, list) else []
         refs.extend(f"{paper_id}-evidence-{index}" for index, _span in enumerate(spans, start=1))
     return tuple(refs)
 

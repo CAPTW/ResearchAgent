@@ -603,5 +603,7 @@ def build_provider_proof_state_status(repo_root: Path | None = None) -> dict[str
     from app.services.provider_weighted_routing_promotion import describe_provider_routing_promotion_status
 
     status["routingPromotionPolicy"] = describe_provider_routing_promotion_status(status)
-    status["reasonCodes"].append("provider_weighted_routing_promotion_policy_nonlive")
+    reasons = status["reasonCodes"]
+    assert isinstance(reasons, list)
+    reasons.append("provider_weighted_routing_promotion_policy_nonlive")
     return status

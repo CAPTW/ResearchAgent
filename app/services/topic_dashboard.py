@@ -4,7 +4,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, TypedDict
 
 from app.auth.resource_access import (
     ResourceActor,
@@ -196,9 +196,12 @@ def _item_authors(item: dict[str, Any]) -> list[str]:
 
 
 def _source_provider_for_run(run: dict[str, Any]) -> str | None:
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
-    profile = run.get("profile") if isinstance(run.get("profile"), dict) else {}
-    source_settings = request.get("source_settings") if isinstance(request.get("source_settings"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
+    profile = run.get("profile")
+    profile = profile if isinstance(profile, dict) else {}
+    source_settings = request.get("source_settings")
+    source_settings = source_settings if isinstance(source_settings, dict) else {}
     provider = str(source_settings.get("defaultProvider") or request.get("source_provider") or profile.get("source_provider") or "").strip()
     return provider or None
 
@@ -481,7 +484,8 @@ def _last_success_by_provider(
 ) -> dict[str, str | None]:
     last_success: dict[str, str | None] = {}
     for run in _topic_run_records(topic, profile_id=profile_id, actor=actor):
-        request = run.get("request") if isinstance(run.get("request"), dict) else {}
+        request = run.get("request")
+        request = request if isinstance(request, dict) else {}
         if run.get("status") != "completed" or request.get("skip_scout"):
             continue
         provider = _source_provider_for_run(run)
@@ -546,7 +550,13 @@ def _delta_percent(values: list[float]) -> float:
 
 
 def _build_contract_trends(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any]:
-    buckets: dict[str, dict[str, list[float] | int]] = {}
+    class TrendBucket(TypedDict):
+        total: int
+        core: int
+        scores: list[float]
+        citations: int
+
+    buckets: dict[str, TrendBucket] = {}
     for run, item in items:
         label = _paper_label(run, item)
         bucket = buckets.setdefault(label, {"total": 0, "core": 0, "scores": [], "citations": 0})
@@ -722,6 +732,9 @@ def _topic_paper_records(
         if provider_filter and provider_key.lower() != provider_filter:
             continue
         authors = _item_authors(item)
+        title = str(item.get("title", "")).strip() or "Untitled paper"
+        theme = str(item.get("theme", "")).strip() or None
+        status = str(item.get("status", "")).strip() or None
         record = {
             "id": paper_id,
             "runId": str(run.get("run_id", "")).strip(),
@@ -740,10 +753,10 @@ def _topic_paper_records(
             haystack = " ".join(
                 value
                 for value in (
-                    record["title"],
-                    " ".join(record["authors"]),
-                    record["theme"] or "",
-                    record["status"] or "",
+                    title,
+                    " ".join(authors),
+                    theme or "",
+                    status or "",
                 )
                 if value
             ).lower()
@@ -1013,8 +1026,10 @@ def _draft_key(value: dict[str, Any]) -> str:
 def _draft_provider(value: dict[str, Any] | None) -> dict[str, Any]:
     if not value:
         return {}
-    validation = value.get("validation") if isinstance(value.get("validation"), dict) else {}
-    provider = validation.get("provider") if isinstance(validation.get("provider"), dict) else {}
+    validation = value.get("validation")
+    validation = validation if isinstance(validation, dict) else {}
+    provider = validation.get("provider")
+    provider = provider if isinstance(provider, dict) else {}
     return provider
 
 
@@ -1057,7 +1072,8 @@ def _latest_json_artifact(pattern: str) -> dict[str, Any] | None:
 def _matches_topic_artifact(payload: dict[str, Any], topic_id: str) -> bool:
     if str(payload.get("topic_id") or "") == topic_id:
         return True
-    summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+    summary = payload.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
     return str(summary.get("topic_id") or "") == topic_id
 
 
@@ -1368,7 +1384,8 @@ def _recommendation_payload_has_current_coverage(
     full_text_reviewed: int,
     topic_relevant: int,
 ) -> bool:
-    summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+    summary = payload.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
     if not summary:
         return False
     return _safe_int(summary.get("full_text_reviewed_count")) == full_text_reviewed and _safe_int(
@@ -1459,7 +1476,8 @@ def _build_research_operations(
         except Exception:
             warnings.append("후속 획득 계획 요약을 계산할 수 없어 해당 상태를 비워 표시합니다.")
 
-    rec_summary = recommendation_payload.get("summary") if isinstance(recommendation_payload.get("summary"), dict) else {}
+    rec_summary = recommendation_payload.get("summary")
+    rec_summary = rec_summary if isinstance(rec_summary, dict) else {}
     audit_summary = audit_payload.get("summary") if isinstance(audit_payload, dict) and isinstance(audit_payload.get("summary"), dict) else None
     followup_summary = (
         followup_payload.get("summary") if isinstance(followup_payload, dict) and isinstance(followup_payload.get("summary"), dict) else None
@@ -1562,7 +1580,7 @@ def _build_research_operations(
         )
     except Exception:
         operations_payload["warnings"] = list(
-            dict.fromkeys([*operations_payload.get("warnings", []), "Release-candidate audit could not be computed."])
+            dict.fromkeys([*warnings, "Release-candidate audit could not be computed."])
         )
     return operations_payload
 
@@ -1608,20 +1626,21 @@ def _build_api_topic_overview_item(profile: dict[str, Any]) -> dict[str, Any]:
                 read_only=True,
                 profile=profile,
             )
-        metrics = analytics_snapshot.get("metrics") if isinstance(analytics_snapshot.get("metrics"), dict) else {}
-        coverage = (
-            analytics_snapshot.get("reviewCoverage")
-            if isinstance(analytics_snapshot.get("reviewCoverage"), dict)
-            else {}
-        )
+        metrics = analytics_snapshot.get("metrics")
+        metrics = metrics if isinstance(metrics, dict) else {}
+        coverage = analytics_snapshot.get("reviewCoverage")
+        coverage = coverage if isinstance(coverage, dict) else {}
     except Exception:
         metrics = {}
         coverage = {}
         degraded = True
 
-    collected = metrics.get("collectedPapers") if isinstance(metrics.get("collectedPapers"), dict) else {}
-    core = metrics.get("corePapers") if isinstance(metrics.get("corePapers"), dict) else {}
-    trend = metrics.get("trendIndex") if isinstance(metrics.get("trendIndex"), dict) else {}
+    collected = metrics.get("collectedPapers")
+    collected = collected if isinstance(collected, dict) else {}
+    core = metrics.get("corePapers")
+    core = core if isinstance(core, dict) else {}
+    trend = metrics.get("trendIndex")
+    trend = trend if isinstance(trend, dict) else {}
     return {
         "id": profile_id,
         "name": topic["name"],
@@ -1761,7 +1780,8 @@ def build_topic_recommendation_views(
         version = recommendation_versions.content(str(payload.get("topic_id") or topic_id), payload, source, dict(item))
         item["versionId"] = recommendation_versions.identity(version)
         versions.append(version)
-    summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
+    summary = payload.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
     return {
         "topicId": str(payload.get("topic_id") or topic_id),
         "items": items,

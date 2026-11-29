@@ -1,3 +1,4 @@
+import { V2Kpi } from "../V2Kpi";
 import {
   ArrowRight,
   Bell,
@@ -28,7 +29,7 @@ import {
 } from "recharts";
 
 import type { ApiScheduledTask, ApiTopicDashboardResponse, TopicAction } from "../../lib/api";
-import { V2Button, V2Empty, V2Kpi, V2Panel, V2Toggle, V2_CHART_COLORS, V2_TOOLTIP_STYLE } from "../V2Primitives";
+import { V2Button, V2Empty, V2Panel, V2Toggle, V2_CHART_COLORS, V2_TOOLTIP_STYLE } from "../V2Primitives";
 
 function formatDate(value?: string | null) {
   if (!value) return "-";

@@ -234,7 +234,7 @@ def inventory_full_text_artifacts(
         selected_score = float(scores.get(topic_id or "", 0.0)) if topic_id else (max(scores.values()) if scores else 0.0)
         if min_relevance is not None and selected_score < float(min_relevance):
             continue
-        best_matching_topic = max(scores, key=scores.get) if scores else None
+        best_matching_topic = max(scores, key=scores.__getitem__) if scores else None
         review = reviews_by_id.get(normalized_paper_id)
         items.append(
             {

@@ -18,7 +18,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable
+from typing import Callable, TypedDict
 
 from app.repositories import run_jobs
 from app.repositories.runs import load_run_record, save_run_record
@@ -29,7 +29,16 @@ logger = logging.getLogger("app.run_executor")
 MODE_EMBEDDED = "embedded"
 MODE_DISABLED = "disabled"
 
-_DEFAULTS = {
+class _ExecutorDefaults(TypedDict):
+    mode: str
+    lease_seconds: int
+    heartbeat_seconds: int
+    poll_seconds: float
+    max_attempts: int
+    shutdown_grace_seconds: float
+
+
+_DEFAULTS: _ExecutorDefaults = {
     "mode": MODE_EMBEDDED,
     "lease_seconds": 300,
     "heartbeat_seconds": 30,

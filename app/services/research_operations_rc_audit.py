@@ -264,8 +264,10 @@ def _auth_status(dashboard_operations: dict[str, Any] | None, auth_status: dict[
 def _oauth_secret_safety_failed(auth_status: dict[str, Any]) -> bool:
     if bool(auth_status.get("tokenStorageEnabled")):
         return True
-    readiness = auth_status.get("oauthLiveExchangeReadiness") if isinstance(auth_status.get("oauthLiveExchangeReadiness"), dict) else {}
-    pilot = auth_status.get("oauthLiveExchangePilot") if isinstance(auth_status.get("oauthLiveExchangePilot"), dict) else {}
+    readiness = auth_status.get("oauthLiveExchangeReadiness")
+    readiness = readiness if isinstance(readiness, dict) else {}
+    pilot = auth_status.get("oauthLiveExchangePilot")
+    pilot = pilot if isinstance(pilot, dict) else {}
     return any(
         bool(value)
         for value in (
@@ -310,7 +312,7 @@ def _synthetic_only_high_confidence_count(recommendation_payload: dict[str, Any]
     for candidate in _recommendation_candidates(recommendation_payload):
         if str(candidate.get("confidence") or "").lower() != "high":
             continue
-        refs = []
+        refs: list[dict[str, object]] = []
         for field in ("supporting_evidence_refs", "limitation_refs"):
             values = candidate.get(field)
             if isinstance(values, list):
@@ -591,7 +593,8 @@ def build_research_operations_release_freeze_summary(
     recommendation_summary: dict[str, Any] | None = None,
     oauth_provider_safety_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    artifact_boundary = rc_audit.get("artifactBoundary") if isinstance(rc_audit.get("artifactBoundary"), dict) else {}
+    artifact_boundary = rc_audit.get("artifactBoundary")
+    artifact_boundary = artifact_boundary if isinstance(artifact_boundary, dict) else {}
     known_warnings = list(artifact_boundary.get("warningClassifications") or [])
     failed_count = _safe_int(rc_audit.get("failedCheckCount"))
     warning_count = _safe_int(rc_audit.get("warningCheckCount"))

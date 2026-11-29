@@ -81,16 +81,16 @@ def build_run_profile(request_payload: dict[str, Any], *, base_profile: dict[str
         and inherited_context.topic.casefold() == profile["topic"].casefold()
     )
     context_profile = {
-        "title": inherited_context.display_name if inherited_same_topic else profile["topic"],
+        "title": inherited_context.display_name if inherited_same_topic and inherited_context is not None else profile["topic"],
         "topic": profile["topic"],
-        "description": inherited_context.description if inherited_same_topic else "",
+        "description": inherited_context.description if inherited_same_topic and inherited_context is not None else "",
         "queries": (
             request_payload.get("queries", [])
-            or (list(inherited_context.search_queries) if inherited_same_topic else [])
+            or (list(inherited_context.search_queries) if inherited_same_topic and inherited_context is not None else [])
         ),
-        "focus_terms": list(inherited_context.focus_terms) if inherited_same_topic else [],
+        "focus_terms": list(inherited_context.focus_terms) if inherited_same_topic and inherited_context is not None else [],
         "research_questions": (
-            list(inherited_context.research_questions) if inherited_same_topic else []
+            list(inherited_context.research_questions) if inherited_same_topic and inherited_context is not None else []
         ),
     }
     profile["domain_context"] = research_domain.build_research_domain_context(

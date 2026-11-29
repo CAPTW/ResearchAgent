@@ -8,6 +8,9 @@ from app.repositories.files import iso_now_utc
 from app.repositories.runs import list_run_records, load_run_record, save_run_record
 from app.schemas.admin import (
     LegacyOwnershipPreviewResponse,
+    LegacyRunStatusFilter,
+    OwnershipAuditBucketType,
+    OwnershipAuditSeverity,
     OwnershipAuditLineageStateCountsResponse,
     OwnershipAuditProblemBucketResponse,
     OwnershipAuditResponse,
@@ -54,22 +57,22 @@ def _lineage_summary(run: dict[str, Any], runs_by_id: dict[str, dict[str, Any]])
 
 
 def _run_summary(run: dict[str, Any], runs_by_id: dict[str, dict[str, Any]]) -> LegacyRunSummaryResponse:
-    return LegacyRunSummaryResponse(
-        run_id=str(run["run_id"]),
-        topic=str(run.get("topic") or ""),
-        status=str(run.get("status") or ""),
-        created_at=str(run.get("created_at") or ""),
-        updated_at=str(run.get("updated_at") or ""),
-        owner_user_id=_owner_user_id(run),
-        owner_assigned_at=str(run.get("owner_assigned_at") or "") or None,
-        owner_assigned_by=str(run.get("owner_assigned_by") or "") or None,
-        ownership_source=str(run.get("ownership_source") or "") or None,
-        is_unowned=_owner_user_id(run) is None,
-        lineage=_lineage_summary(run, runs_by_id),
-    )
+    return LegacyRunSummaryResponse.model_validate({
+               'run_id': str(run["run_id"]),
+               'topic': str(run.get("topic") or ""),
+               'status': str(run.get("status") or ""),
+               'created_at': str(run.get("created_at") or ""),
+               'updated_at': str(run.get("updated_at") or ""),
+               'owner_user_id': _owner_user_id(run),
+               'owner_assigned_at': str(run.get("owner_assigned_at") or "") or None,
+               'owner_assigned_by': str(run.get("owner_assigned_by") or "") or None,
+               'ownership_source': str(run.get("ownership_source") or "") or None,
+               'is_unowned': _owner_user_id(run) is None,
+               'lineage': _lineage_summary(run, runs_by_id),
+           })
 
 
-def list_legacy_runs(*, status: str = "unowned", q: str | None = None) -> LegacyRunsListResponse:
+def list_legacy_runs(*, status: LegacyRunStatusFilter = "unowned", q: str | None = None) -> LegacyRunsListResponse:
     runs = list_run_records(limit=None)
     runs_by_id = {str(run["run_id"]): run for run in runs}
     normalized_query = str(q or "").strip().lower()
@@ -207,21 +210,21 @@ def preview_legacy_run_migration(
             )
 
         ownership_preview.append(
-            LegacyOwnershipPreviewResponse(
-                run_id=run_id,
-                topic=str(run.get("topic") or ""),
-                status=str(run.get("status") or ""),
-                action=action,
-                explicitly_requested=explicitly_requested,
-                included_via_lineage=included_via_lineage,
-                current_owner_user_id=current_owner_user_id,
-                projected_owner_user_id=projected_owner_user_id,
-                current_ownership_source=str(run.get("ownership_source") or "") or None,
-                projected_ownership_source=projected_ownership_source,
-                parent_run_id=str(_lineage(run).get("parent_run_id") or "") or None,
-                root_run_id=str(_lineage(run).get("root_run_id") or run_id),
-                warnings=preview_warnings,
-            )
+            LegacyOwnershipPreviewResponse.model_validate({
+                'run_id': run_id,
+                'topic': str(run.get("topic") or ""),
+                'status': str(run.get("status") or ""),
+                'action': action,
+                'explicitly_requested': explicitly_requested,
+                'included_via_lineage': included_via_lineage,
+                'current_owner_user_id': current_owner_user_id,
+                'projected_owner_user_id': projected_owner_user_id,
+                'current_ownership_source': str(run.get("ownership_source") or "") or None,
+                'projected_ownership_source': projected_ownership_source,
+                'parent_run_id': str(_lineage(run).get("parent_run_id") or "") or None,
+                'root_run_id': str(_lineage(run).get("root_run_id") or run_id),
+                'warnings': preview_warnings,
+            })
         )
 
     if missing_run_ids:
@@ -273,12 +276,12 @@ def _append_problem_bucket(
     buckets: list[OwnershipAuditProblemBucketResponse],
     *,
     bucket_id: str,
-    bucket_type: str,
+    bucket_type: OwnershipAuditBucketType,
     count: int,
     sample_run_ids: list[str],
     sample_root_run_ids: list[str],
     explanation: str,
-    severity: str,
+    severity: OwnershipAuditSeverity,
     recommended_action: str,
 ) -> None:
     if count <= 0:
@@ -331,7 +334,7 @@ def build_ownership_audit(*, sample_limit: int = 5) -> OwnershipAuditResponse:
     warnings: list[str] = []
 
     for root_run_id, family_runs in sorted(families_by_root.items()):
-        owners = sorted({_owner_user_id(run) for run in family_runs if _owner_user_id(run) is not None})
+        owners = sorted({owner for run in family_runs if (owner := _owner_user_id(run)) is not None})
         has_unowned = any(_owner_user_id(run) is None for run in family_runs)
         family_incomplete = False
 

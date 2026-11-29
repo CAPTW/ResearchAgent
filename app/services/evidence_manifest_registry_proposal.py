@@ -255,9 +255,9 @@ def write_registry_proposal(
     if output_path:
         resolved_output, output_error = _resolve_explicit_output_path(output_path, project_root=root)
         report["output_path"] = str(resolved_output or output_path)
-        if output_error:
+        if output_error or resolved_output is None:
             report["status"] = "proposal_rejected"
-            _add_reason(report, output_error, output_path=str(output_path))
+            _add_reason(report, output_error or "proposal_output_path_required", output_path=str(output_path))
             return report
         if resolved_output.exists() and not allow_output_overwrite:
             report["status"] = "proposal_rejected"

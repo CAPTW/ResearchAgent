@@ -3,10 +3,10 @@
 # Copyright 2026 CAPTW
 """Lock the current mypy debt exactly, and fail on any movement in it.
 
-The tree carries a large pre-existing type-error backlog. Gating on "mypy is clean"
-is years away; gating on "mypy is exactly as bad as we agreed it was" is available
-now, and it is the property that actually stops regressions. So the debt is recorded
-diagnostic by diagnostic and compared as a multiset.
+The configured scope now has an empty diagnostic set. This verifier retains exact
+comparison of diagnostics and tool/configuration identities, so the first new error
+or note fails the gate. Historical nonempty baselines remain supported, and dedicated
+synthetic negative controls verify movement, removal and duplicate detection.
 
 Deliberately not line-tolerant. A diagnostic that moves one line is a changed
 diagnostic, because the alternative -- fuzzy matching -- is what lets a genuinely new

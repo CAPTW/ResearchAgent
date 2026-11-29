@@ -194,6 +194,9 @@ _IMPORTS: dict[str, dict[str, Any]] = {}
 
 
 class PrototypeProjectBundleError(RuntimeError):
+    record_type: str
+    record_id: str
+
     def __init__(self, code: str, *, status_code: int = 409) -> None:
         self.code = code
         self.status_code = status_code
@@ -494,8 +497,10 @@ def _state_record_payloads(
 
 
 def _run_projection(run: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
-    workspace = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
-    prototype_record = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    workspace = run.get("workspace")
+    workspace = workspace if isinstance(workspace, dict) else {}
+    prototype_record = run.get("prototype")
+    prototype_record = prototype_record if isinstance(prototype_record, dict) else {}
     return {
         **deepcopy(summary),
         "started_at": run.get("started_at"),
@@ -530,7 +535,8 @@ def _report_version_projection(
     run_id: str,
     detail: dict[str, Any],
 ) -> dict[str, Any]:
-    version = detail.get("version") if isinstance(detail.get("version"), dict) else {}
+    version = detail.get("version")
+    version = version if isinstance(version, dict) else {}
     content = detail.get("content")
     content_text = str(content) if isinstance(content, str) else None
     return {
@@ -655,9 +661,12 @@ def _public_real_records(
 
 
 def _provider_summary(topic_id: str, run: dict[str, Any]) -> dict[str, Any]:
-    prototype_record = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
-    provider = prototype_record.get("provider") if isinstance(prototype_record.get("provider"), dict) else {}
-    workspace = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
+    prototype_record = run.get("prototype")
+    prototype_record = prototype_record if isinstance(prototype_record, dict) else {}
+    provider = prototype_record.get("provider")
+    provider = provider if isinstance(provider, dict) else {}
+    workspace = run.get("workspace")
+    workspace = workspace if isinstance(workspace, dict) else {}
     run_id = str(run.get("run_id") or "")
     return {
         "execution_id": f"provider-summary-{run_id}",
@@ -957,7 +966,7 @@ def _state_for_preview() -> dict[str, Any]:
     path = prototype_workspace._workspace_path()
     if not path.is_file():
         return prototype_workspace._validate_state(prototype_workspace._default_state())
-    state = load_json_state(
+    state: dict[str, object] = load_json_state(
         path,
         state_name=prototype_workspace.STATE_NAME,
         expected_type=dict,

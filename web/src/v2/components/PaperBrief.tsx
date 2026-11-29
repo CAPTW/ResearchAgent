@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { commonAnalysisFields, commonField, commonOriginLabels, commonStateLabels } from "../commonAnalysis";
 import "./PaperBrief.css";
 
 type Props = {
@@ -12,20 +13,26 @@ type Props = {
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const prose = { whiteSpace: "pre-wrap" as const, overflowWrap: "anywhere" as const };
-const fields = [
-  ["contribution_summary", "기여 요약"], ["method_summary", "방법 요약"], ["evidence_summary", "근거 요약"],
-  ["limitations", "한계"], ["relevance_to_topic", "주제 관련성"], ["follow_up_questions", "후속 질문"],
-] as const;
-const additional = [["novelty_signal", "새로움에 대한 기록"], ["practical_implications", "활용 제안"], ["unsupported_claims", "근거가 부족한 주장"]] as const;
+export const paperBriefFields = commonAnalysisFields.slice(3, 9);
+const additional = commonAnalysisFields.slice(9);
 
-function Value({ value }: { value: unknown }) {
-  if (typeof value === "string") return <p style={prose}>{!value.trim() ? "기록 없음" : value === "NOT_ASSESSED" ? "미평가" : value}</p>;
-  if (Array.isArray(value) && value.every(item => typeof item === "string")) return value.length
-    ? <ul>{value.map((item, index) => <li key={index} style={prose}>{item.trim() ? item : "기록 없음"}</li>)}</ul> : <p>기록 없음</p>;
-  return <p>{value === undefined || value === null ? "기록 없음" : "기록 형식 미확인"}</p>;
+export function PaperBriefValue({ value }: { value: unknown }) {
+  const field = commonField(value);
+  const content = field.value;
+  return <>
+    {field.state !== "RECORDED" ? <p>{commonStateLabels[field.state]}</p> : null}
+    {field.state === "RECORDED" || field.state === "EXTRACTION_INCOMPLETE" ? typeof content === "string" && content.trim()
+      ? <p style={prose}>{content}</p> : Array.isArray(content) && content.length
+        ? <ul>{content.map((item, index) => <li key={index} style={prose}>{item.trim() ? item : "기록 없음"}</li>)}</ul> : null : null}
+    {field.scope ? <p style={prose}>{commonOriginLabels[field.origin]} · 판단 범위: {field.scope}</p> : null}
+  </>;
 }
 
-function InputScope({ scope, extraction, preparation }: Pick<Props, "scope" | "extraction" | "preparation">) {
+export function PaperBriefStructuredValue({ value }: { value: unknown }) {
+  return commonField(value).state === "UNRECORDED" ? <p>구조화 기록 없음</p> : <PaperBriefValue value={value}/>;
+}
+
+export function PaperBriefInputScope({ scope, extraction, preparation }: Pick<Props, "scope" | "extraction" | "preparation">) {
   const knownScope = object(scope) && ["AI_REVIEW_INPUT_SCOPE_V1", "AI_REVIEW_INPUT_SCOPE_V2"].includes(String(scope.schema_version)) ? scope : null;
   const source = knownScope && object(knownScope.source) ? knownScope.source : {};
   const chars = source.preserved_text_chars, covered = knownScope?.covered_stored_chars;
@@ -61,23 +68,28 @@ export function EvidenceLocator({ span, scope }: { span: Record<string, unknown>
   </div>;
 }
 
-export function PaperBrief({ result, scope, extraction, preparation, evidenceSpans, inputOrigin }: Props) {
-  const id = useId();
+export function PaperBriefEvidence({ result, scope, evidenceSpans }: Pick<Props, "result" | "scope" | "evidenceSpans">) {
   const spans = Array.isArray(evidenceSpans) ? evidenceSpans.filter(object) : [];
   const cited = Array.isArray(result.cited_evidence_span_ids) ? result.cited_evidence_span_ids : [];
+  return <section aria-label="분석의 고정 근거">
+    <h6>당시 보존된 원문 발췌</h6><p>응답 전체의 인용 기록입니다. 문장별 연결이나 과학적 뒷받침은 확인되지 않았습니다.</p>
+    {spans.length ? spans.map((span, index) => <details key={index}><summary>근거 {index + 1} · {cited.includes(span.span_id) ? "응답에서 인용함" : "입력에 포함됨"}</summary>
+      <p>{typeof span.span_id === "string" ? span.span_id : "식별자 미확인"}</p><EvidenceLocator span={span} scope={scope}/>
+      <pre tabIndex={0} style={prose} aria-label={`보존된 원문 발췌 ${index + 1}`}>{typeof span.text === "string" && span.text.trim() ? span.text : "발췌 기록 없음"}</pre>
+    </details>) : <p>보존된 원문 발췌 기록 없음</p>}
+  </section>;
+}
+
+export function PaperBrief({ result, scope, extraction, preparation, evidenceSpans, inputOrigin }: Props) {
+  const id = useId();
   return <section className="paper-brief" aria-labelledby={`${id}-title`}>
     <h5 id={`${id}-title`}>논문 브리프 · 저장된 모델 해석</h5>
     {inputOrigin === "FIXTURE_SYNTHETIC" || inputOrigin === "FIXTURE_SYNTHETIC_CAPTURE" ? <p>합성 시험 기록이며 실제 모델 실행 결과가 아닙니다.</p> : null}
     <p>보존된 해석·질문을 그대로 읽습니다. 빈 항목은 기록 없음이며, 원문에서 찾지 못했거나 해당 없음으로 판정하지 않습니다.</p>
-    <InputScope scope={scope} extraction={extraction} preparation={preparation}/>
-    <div className="paper-brief-fields">{fields.map(([field, label]) => <section key={field} aria-labelledby={`${id}-${field}`}><h6 id={`${id}-${field}`}>{label}</h6><Value value={result[field]}/></section>)}</div>
-    <details><summary>추가 해석과 근거가 부족한 주장</summary><div className="paper-brief-fields">{additional.map(([field, label]) => <section key={field} aria-labelledby={`${id}-${field}`}><h6 id={`${id}-${field}`}>{label}</h6><Value value={result[field]}/></section>)}</div></details>
-    {evidenceSpans !== undefined ? <section aria-label="분석의 고정 근거">
-      <h6>당시 보존된 원문 발췌</h6><p>응답 전체의 인용 기록입니다. 문장별 연결이나 과학적 뒷받침은 확인되지 않았습니다.</p>
-      {spans.length ? spans.map((span, index) => <details key={index}><summary>근거 {index + 1} · {cited.includes(span.span_id) ? "응답에서 인용함" : "입력에 포함됨"}</summary>
-        <p>{typeof span.span_id === "string" ? span.span_id : "식별자 미확인"}</p><EvidenceLocator span={span} scope={scope}/>
-        <pre tabIndex={0} style={prose} aria-label={`보존된 원문 발췌 ${index + 1}`}>{typeof span.text === "string" && span.text.trim() ? span.text : "발췌 기록 없음"}</pre>
-      </details>) : <p>보존된 원문 발췌 기록 없음</p>}
-    </section> : null}
+    <PaperBriefInputScope scope={scope} extraction={extraction} preparation={preparation}/>
+    <details><summary>연구 질문·조건·논문 유형</summary>{commonAnalysisFields.slice(0, 3).map(([field, label]) => <section key={field}><h6>{label}</h6><PaperBriefStructuredValue value={result[field]}/></section>)}</details>
+    <div className="paper-brief-fields">{paperBriefFields.map(([field, label]) => <section key={field} aria-labelledby={`${id}-${field}`}><h6 id={`${id}-${field}`}>{label}</h6><PaperBriefValue value={result[field]}/></section>)}</div>
+    <details><summary>추가 해석과 근거가 부족한 주장</summary><div className="paper-brief-fields">{additional.map(([field, label]) => <section key={field} aria-labelledby={`${id}-${field}`}><h6 id={`${id}-${field}`}>{label}</h6><PaperBriefValue value={result[field]}/></section>)}</div></details>
+    {evidenceSpans !== undefined ? <PaperBriefEvidence result={result} scope={scope} evidenceSpans={evidenceSpans}/> : null}
   </section>;
 }

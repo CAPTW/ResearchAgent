@@ -559,7 +559,7 @@ def route_output_class_request(
     """
     stage = "report_draft_assist" if output_class == "weekly_report" else "full_text_review_assist"
     proof_present = bool(accepted_proof and accepted_proof.accepted and accepted_proof.output_class == output_class)
-    current_proof_level = accepted_proof.current_proof_level if proof_present else "none"
+    current_proof_level = accepted_proof.current_proof_level if proof_present and accepted_proof is not None else "none"
     provider_id = str((profile or {}).get("providerId") or (profile or {}).get("provider") or "")
     contract_output_class = _PRODUCT_TO_CONTRACT_OUTPUT_CLASS.get(output_class, "research_output")
     blocked_reason: str | None = None

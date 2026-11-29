@@ -426,7 +426,7 @@ def _compact_text(value: Any, *, limit: int = 1200) -> str:
 
 def _normalize_paper_review_evidence(evidence: Mapping[str, Any]) -> dict[str, Any]:
     reasons: list[str] = []
-    normalized = {
+    normalized: dict[str, object] = {
         "topic_id": _required_evidence_text(evidence, "topic_id"),
         "topic_name": _required_evidence_text(evidence, "topic_name"),
         "paper_id": _required_evidence_text(evidence, "paper_id"),

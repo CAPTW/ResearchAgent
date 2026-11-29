@@ -28,10 +28,13 @@ import { useOptionalAppearance } from "../AppearanceProvider";
 import { formatTimestamp } from "../appearance";
 import { V2Button, V2Empty, V2Error, V2Loading, V2Panel, V2Unavailable } from "../V2Primitives";
 import type { ReviewInputSelection, SynthesisSelection } from "../../lib/localSynthesis";
-import { ReviewInputHistory } from "../components/ReviewInputHistory";
-import { ReviewPreparation } from "../components/ReviewPreparation";
 import { SavedAnalysisPanel } from "../components/SavedAnalysisPanel";
 import { BrowserCollection } from "../components/BrowserCollection";
+
+import { deferView } from "../deferView";
+
+const ReviewPreparation = deferView(async () => (await import("../components/ReviewPreparation")).ReviewPreparation, "논문 검토 준비");
+const ReviewInputHistory = deferView(async () => (await import("../components/ReviewInputHistory")).ReviewInputHistory, "논문 검토 이력");
 
 type CollectionState = "available" | "empty" | "unavailable";
 
@@ -54,6 +57,7 @@ export type V2PapersViewProps = {
   sort?: string;
   openPaperVersionId?: string;
   openEvidenceId?: string;
+  onSelectAnalysis?: (id: string) => void;
   onSearch: (query: string) => void;
   onProviderChange: (provider: string) => void;
   onCollectionChange?: (collectionId: string) => void;
@@ -414,7 +418,7 @@ export function V2PapersView(props: V2PapersViewProps) {
     <div className="v2-papers-layout" data-resource-state={bank.resource.state}>
       <section className="v2-papers-main">
         {!legacyMode ? <BrowserCollection topicId={bank.topicId} onSaved={props.onCollectionImported} onOpenPaper={props.onOpenPaper}/> : null}
-        {!legacyMode ? <SavedAnalysisPanel topicId={bank.topicId}/> : null}
+        {!legacyMode ? <SavedAnalysisPanel topicId={bank.topicId} onSelect={props.onSelectAnalysis}/> : null}
         <div className="v2-paper-filterbar">
           <form role="search" onSubmit={submitSearch}>
             <MagnifyingGlass size={16} />

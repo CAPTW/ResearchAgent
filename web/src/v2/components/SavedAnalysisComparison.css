@@ -1,0 +1,9 @@
+.saved-analysis-comparison { margin: 1rem 0; padding: .8rem; border: 1px solid var(--border-default); border-radius: 6px; }
+.saved-analysis-comparison-scroll { max-width: 100%; overflow-x: auto; margin-top: 1rem; }
+.saved-analysis-comparison table { width: 100%; min-width: 42rem; border-collapse: collapse; table-layout: fixed; }
+.saved-analysis-comparison caption { text-align: start; font-weight: 600; padding: .6rem 0; }
+.saved-analysis-comparison th, .saved-analysis-comparison td { padding: .75rem; vertical-align: top; text-align: start; border: 1px solid var(--border-default); overflow-wrap: anywhere; }
+.saved-analysis-comparison thead th:first-child { width: 18%; }
+.saved-analysis-comparison thead th:not(:first-child) { width: 41%; }
+.saved-analysis-comparison :is(button, summary) { white-space: normal; max-width: 100%; }
+.saved-analysis-comparison-scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

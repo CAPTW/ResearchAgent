@@ -175,7 +175,7 @@ def run_deployment_smoke(
         if tools_list_response.status_code == 200:
             tools_payload = tools_list_response.json()
             tools = tools_payload.get("result", {}).get("tools", [])
-            checked_tool_names = sorted(tool.get("name") for tool in tools if isinstance(tool, dict) and isinstance(tool.get("name"), str))
+            checked_tool_names = sorted(name for tool in tools if isinstance(tool, dict) and isinstance(name := tool.get("name"), str))
             tools_list_ok = checked_tool_names == EXPECTED_MCP_TOOL_NAMES
         if not tools_list_ok:
             failures.append(f"tools/list mismatch: expected {EXPECTED_MCP_TOOL_NAMES}, got {checked_tool_names}")

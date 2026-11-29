@@ -2,11 +2,18 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from app.repositories.files import iso_now_utc
 from app.repositories.runs import list_run_records, load_run_record
 from app.services import exports, report_diff, reporting, reviews, workbench
+
+
+class ThemeDelta(TypedDict):
+    theme: str
+    left_count: int
+    right_count: int
+    delta: int
 
 
 def _run_summary(run: dict[str, Any]) -> dict[str, Any]:
@@ -303,7 +310,7 @@ def _build_rerun_buckets(
     added: list[dict[str, Any]],
     removed: list[dict[str, Any]],
     common: list[dict[str, Any]],
-    theme_deltas: list[dict[str, Any]],
+    theme_deltas: list[ThemeDelta],
 ) -> list[dict[str, Any]]:
     buckets: list[dict[str, Any]] = [
         _build_bucket(
@@ -553,7 +560,7 @@ def compare_runs(left_run_id: str, right_run_id: str) -> dict[str, Any]:
     left_theme_counts = _theme_counts(left_run, left_papers)
     right_theme_counts = _theme_counts(right_run, right_papers)
     all_themes = sorted(set(left_theme_counts) | set(right_theme_counts))
-    theme_deltas = [
+    theme_deltas: list[ThemeDelta] = [
         {
             "theme": theme,
             "left_count": left_theme_counts.get(theme, 0),

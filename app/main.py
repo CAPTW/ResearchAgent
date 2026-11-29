@@ -295,6 +295,9 @@ def create_app(*, web_dist: Path | None = None, journal_codex_runtime: CodexJour
     from app.api.saved_analyses import router as saved_analyses_router
 
     app.include_router(saved_analyses_router)
+    from app.api.period_reviews import router as period_reviews_router
+
+    app.include_router(period_reviews_router)
     from app.api.review_execution import router as review_execution_router
     from app.api.review_codex_execution import router as review_codex_execution_router
     from app.api.review_anthropic_execution import router as review_anthropic_execution_router

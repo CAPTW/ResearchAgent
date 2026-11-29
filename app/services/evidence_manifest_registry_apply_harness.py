@@ -118,7 +118,7 @@ def _inside(path: Path, parent: Path) -> bool:
     return True
 
 
-def _resolve_registry_path(raw_path: str | Path, *, temp_root: Path) -> tuple[str | None, Path | None, str | None]:
+def _resolve_registry_path(raw_path: str | Path | None, *, temp_root: Path) -> tuple[str | None, Path | None, str | None]:
     raw = Path(str(raw_path or ""))
     if raw.is_absolute() or any(part == ".." for part in raw.parts):
         return None, None, "registry_apply_confirmation_mismatch"
@@ -182,13 +182,14 @@ def _load_and_validate_proposal(proposal_path: str | Path, report: dict[str, Any
     if read_error or not isinstance(proposal, dict):
         _add_reason(report, "registry_apply_proposal_invalid", proposal_reason=read_error)
         return None
-    proposal_report = {"reasons": []}
+    proposal_reasons: list[dict[str, object]] = []
+    proposal_report = {"reasons": proposal_reasons}
     proposed_registry = evidence_manifest_registry_write._validate_proposal(proposal, proposal_report)  # type: ignore[attr-defined]
-    if proposal_report["reasons"] or not isinstance(proposed_registry, dict):
+    if proposal_reasons or not isinstance(proposed_registry, dict):
         _add_reason(
             report,
             "registry_apply_proposal_invalid",
-            proposal_reason_codes=[reason.get("code") for reason in proposal_report["reasons"]],
+            proposal_reason_codes=[reason.get("code") for reason in proposal_reasons],
         )
         return None
     if not report.get("topic_id"):
@@ -260,6 +261,7 @@ def apply_registry_in_temp_harness(
     actual_env_value = env_gate_value if env_gate_value is not None else os.getenv(TEMP_HARNESS_ENV_GATE)
     report["env_gate_present"] = actual_env_value == TEMP_HARNESS_ENV_VALUE
 
+    temp_root: Path | None
     if not temp_project_root or not str(temp_project_root).strip():
         _add_reason(report, "registry_apply_harness_temp_root_required")
     else:

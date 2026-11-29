@@ -1053,7 +1053,8 @@ def build_weekly_journal_markdown(
             lines.append(f"   - AI contribution summary: {draft.get('contribution_summary') or '미기록'}")
             lines.append(f"   - AI evidence summary: {draft.get('evidence_summary') or '미기록'}")
             lines.append(f"   - AI cited evidence span IDs: {cited_ids}")
-        spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+        spans = review.get("evidence_spans")
+        spans = spans if isinstance(spans, list) else []
         if review.get("full_text_status") == "reviewed" and spans:
             lines.append("   - evidence snippets:")
             for span in spans[:2]:
@@ -1188,9 +1189,12 @@ def _research_recommendations_section(
             "",
             "- preliminary recommendation generation was unavailable for this report.",
         ]
-    summary = payload.get("summary") if isinstance(payload.get("summary"), dict) else {}
-    gaps = payload.get("gap_candidates") if isinstance(payload.get("gap_candidates"), list) else []
-    topics = payload.get("new_topic_candidates") if isinstance(payload.get("new_topic_candidates"), list) else []
+    summary = payload.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    gaps = payload.get("gap_candidates")
+    gaps = gaps if isinstance(gaps, list) else []
+    topics = payload.get("new_topic_candidates")
+    topics = topics if isinstance(topics, list) else []
     audit = recommendations.audit_recommendation_quality(payload)
     try:
         followup = recommendations.plan_recommendation_followup(topic_id, payload, limit=3, candidate_rows=[])
@@ -1221,7 +1225,8 @@ def _research_recommendations_section(
     if not gaps:
         lines.append("- No evidence-linked research gaps could be generated from current reviews.")
     for gap in gaps:
-        refs = gap.get("supporting_evidence_refs") if isinstance(gap.get("supporting_evidence_refs"), list) else []
+        refs = gap.get("supporting_evidence_refs")
+        refs = refs if isinstance(refs, list) else []
         paper_ids = ", ".join(str(value) for value in gap.get("supporting_paper_ids") or []) or "-"
         audit_item = audit_by_id.get(str(gap.get("gap_id") or ""))
         followup_item = followup_by_id.get(str(gap.get("gap_id") or ""))
@@ -1240,7 +1245,8 @@ def _research_recommendations_section(
             downgrade_reasons = ", ".join(str(value) for value in audit_item.get("downgrade_reason_codes") or []) or "-"
             lines.append(f"  - audit reason codes: {downgrade_reasons}")
         if followup_item:
-            candidates = followup_item.get("candidates") if isinstance(followup_item.get("candidates"), list) else []
+            candidates = followup_item.get("candidates")
+            candidates = candidates if isinstance(candidates, list) else []
             if candidates:
                 top = candidates[0]
                 status = top.get("current_full_text_status") or "unavailable"
@@ -1279,7 +1285,8 @@ def _research_recommendations_section(
                 f"needs_follow_up={audit_item.get('needs_follow_up')}"
             )
         if followup_item:
-            candidates = followup_item.get("candidates") if isinstance(followup_item.get("candidates"), list) else []
+            candidates = followup_item.get("candidates")
+            candidates = candidates if isinstance(candidates, list) else []
             if candidates:
                 top = candidates[0]
                 lines.append(
@@ -1299,8 +1306,10 @@ def _recommendation_followup_execution_section(
 ) -> list[str]:
     if not execution:
         return []
-    summary = execution.get("summary") if isinstance(execution.get("summary"), dict) else {}
-    actions = execution.get("actions") if isinstance(execution.get("actions"), list) else []
+    summary = execution.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    actions = execution.get("actions")
+    actions = actions if isinstance(actions, list) else []
     lines = [
         "",
         "## Recommendation Follow-up Execution",
@@ -1315,8 +1324,10 @@ def _recommendation_followup_execution_section(
         f"- skipped/blocked: {int(summary.get('skipped_blocked_count') or 0)}",
         "- skipped candidates are not counted as reviewed evidence.",
     ]
-    rejected = summary.get("rejected_count_by_reason") if isinstance(summary.get("rejected_count_by_reason"), dict) else {}
-    failed = summary.get("failed_count_by_reason") if isinstance(summary.get("failed_count_by_reason"), dict) else {}
+    rejected = summary.get("rejected_count_by_reason")
+    rejected = rejected if isinstance(rejected, dict) else {}
+    failed = summary.get("failed_count_by_reason")
+    failed = failed if isinstance(failed, dict) else {}
     if rejected:
         lines.append(f"- rejected_count_by_reason: {json.dumps(rejected, ensure_ascii=False, sort_keys=True)}")
     if failed:
@@ -1331,8 +1342,10 @@ def _recommendation_followup_execution_section(
             f"- {action.get('paper_id')}: {action.get('planned_action')} / reasons={reason_codes} / sha256={source_hash}"
         )
     if comparison:
-        before_dist = comparison.get("confidence_distribution_before") if isinstance(comparison.get("confidence_distribution_before"), dict) else {}
-        after_dist = comparison.get("confidence_distribution_after") if isinstance(comparison.get("confidence_distribution_after"), dict) else {}
+        before_dist = comparison.get("confidence_distribution_before")
+        before_dist = before_dist if isinstance(before_dist, dict) else {}
+        after_dist = comparison.get("confidence_distribution_after")
+        after_dist = after_dist if isinstance(after_dist, dict) else {}
         lines.extend(
             [
                 "",
@@ -1375,7 +1388,8 @@ def _weekly_journal_evidence_appendix(
     ]
     if full_text_reviews:
         for review in full_text_reviews:
-            spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+            spans = review.get("evidence_spans")
+            spans = spans if isinstance(spans, list) else []
             title = str(review.get("title") or "").replace("|", "\\|")
             artifact = _review_artifact_display(review)
             lines.append(
@@ -1415,9 +1429,9 @@ def _weekly_journal_evidence_appendix(
     else:
         lines.append("| - | - | - | 없음 |")
     grounded_ai = [
-        (review, _ai_draft_for_review(review, ai_drafts))
+        (review, ai_draft)
         for review in reviews
-        if _ai_draft_for_review(review, ai_drafts) is not None
+        if (ai_draft := _ai_draft_for_review(review, ai_drafts)) is not None
     ]
     lines.extend(
         [
@@ -1455,7 +1469,8 @@ def _weekly_journal_evidence_appendix(
         ):
             if key in audit_summary:
                 lines.append(f"- {key}: {audit_summary.get(key)}")
-        reason_counts = audit_summary.get("rejected_by_reason") if isinstance(audit_summary.get("rejected_by_reason"), dict) else {}
+        reason_counts = audit_summary.get("rejected_by_reason")
+        reason_counts = reason_counts if isinstance(reason_counts, dict) else {}
         if reason_counts:
             lines.append(f"- rejected_by_reason: {json.dumps(reason_counts, ensure_ascii=False, sort_keys=True)}")
     else:
@@ -1496,8 +1511,10 @@ def _ai_draft_for_review(review: dict[str, Any], ai_drafts: dict[str, dict[str, 
 def _ai_provider_metadata(ai_draft: dict[str, Any] | None) -> dict[str, Any]:
     if not ai_draft:
         return {}
-    validation = ai_draft.get("validation") if isinstance(ai_draft.get("validation"), dict) else {}
-    provider = validation.get("provider") if isinstance(validation.get("provider"), dict) else {}
+    validation = ai_draft.get("validation")
+    validation = validation if isinstance(validation, dict) else {}
+    provider = validation.get("provider")
+    provider = provider if isinstance(provider, dict) else {}
     return provider
 
 

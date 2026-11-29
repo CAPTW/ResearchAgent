@@ -19,7 +19,7 @@ import re
 import secrets
 import threading
 import time
-from typing import Any, Awaitable, Callable, Literal, Mapping
+from typing import Any, Awaitable, Callable, Final, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -43,11 +43,11 @@ from app.services.report_draft_assist_registry import (
 SCHEMA_VERSION = "prototype_live_provider_proof_v1"
 DRAFT_SCHEMA_VERSION = "prototype_provider_report_draft_v1"
 PROTOTYPE_RUN_SCHEMA = "prototype_research_vertical_slice_v1"
-PROVIDER_ID = "codex"
-SURFACE_ID = "codex_sdk_python"
-STAGE = "report_draft_assist"
-INTERNAL_OUTPUT_CLASS = "report_draft"
-PRODUCT_OUTPUT_CLASS = "weekly_report"
+PROVIDER_ID: Final = "codex"
+SURFACE_ID: Final = "codex_sdk_python"
+STAGE: Final = "report_draft_assist"
+INTERNAL_OUTPUT_CLASS: Final = "report_draft"
+PRODUCT_OUTPUT_CLASS: Final = "weekly_report"
 ACTIVATION_TTL_SECONDS = 180
 LIVE_TIMEOUT_SECONDS = 300
 MAX_REQUEST_BYTES = 65_536
@@ -233,7 +233,8 @@ def _require_synthetic_run(run_id: str) -> dict[str, Any]:
         run = load_run_record(run_id)
     except FileNotFoundError as exc:
         raise PrototypeLiveProviderError("prototype_run_not_found", status_code=404) from exc
-    prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    prototype = run.get("prototype")
+    prototype = prototype if isinstance(prototype, dict) else {}
     if prototype.get("schema_version") != PROTOTYPE_RUN_SCHEMA or prototype.get("corpus_kind") != "synthetic":
         raise PrototypeLiveProviderError("prototype_synthetic_run_required")
     if run.get("status") != "completed" or prototype.get("report_status") != "ready":
@@ -242,7 +243,8 @@ def _require_synthetic_run(run_id: str) -> dict[str, Any]:
 
 
 def _report_path_and_content(run: Mapping[str, Any]) -> tuple[Path, str]:
-    artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), dict) else {}
+    artifacts = run.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, dict) else {}
     report_path = Path(str(artifacts.get("report_markdown") or ""))
     if not report_path.is_file():
         raise PrototypeLiveProviderError("prototype_deterministic_report_missing")
@@ -285,7 +287,8 @@ def _build_request_bundle(run_id: str) -> dict[str, Any]:
     papers: list[dict[str, Any]] = []
     for review in reviews:
         paper_id = str(review.get("paper_id") or "")
-        spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+        spans = review.get("evidence_spans")
+        spans = spans if isinstance(spans, list) else []
         if len(spans) < 2:
             raise PrototypeLiveProviderError("prototype_evidence_context_incomplete")
         evidence_ids: list[str] = []

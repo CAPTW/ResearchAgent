@@ -58,12 +58,12 @@ def test_configured_runtime_base_moves_every_mutable_root_out_of_the_repository(
 ) -> None:
     runtime_base = tmp_path / "task-owned-runtime"
     constants = _constants_with(monkeypatch, str(runtime_base))
-    repository = str(constants.PROJECT_ROOT)
+    repository = constants.PROJECT_ROOT.resolve()
 
     for name in MUTABLE_ROOTS:
         root = getattr(constants, name)
         assert root.is_relative_to(runtime_base.resolve()), f"{name} escaped the runtime base: {name}"
-        assert not str(root).startswith(repository), f"{name} still writes inside the repository"
+        assert not root.resolve().is_relative_to(repository), f"{name} still writes inside the repository"
 
     # The queue and raw roots are the two that previously appended into tracked
     # files, so pin their exact shape rather than only their containment.

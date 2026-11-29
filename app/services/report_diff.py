@@ -443,7 +443,7 @@ def _build_section_diffs(
         elif right and not left:
             status = "added"
             change_summary.append("Section added in right run.")
-        elif title_changed or order_changed or body_changed or left.paper_ids != right.paper_ids:
+        elif left is not None and right is not None and (title_changed or order_changed or body_changed or left.paper_ids != right.paper_ids):
             status = "changed"
             if title_changed:
                 change_summary.append("Section title changed.")
@@ -461,7 +461,7 @@ def _build_section_diffs(
         section_diffs.append(
             {
                 "section_key": section_key,
-                "display_title": (right or left).title if (right or left) else section_key,
+                "display_title": right.title if right else (left.title if left else section_key),
                 "status": status,
                 "left_title": left.title if left else None,
                 "right_title": right.title if right else None,

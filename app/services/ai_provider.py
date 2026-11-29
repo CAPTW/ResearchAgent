@@ -9,7 +9,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from app.domain.journal_exchange import preserved_json
 from app.domain.review_input import PACKET_VERSION, validate_packet
@@ -1050,6 +1050,27 @@ def _extract_manual_draft(item: dict[str, Any]) -> dict[str, Any]:
     return draft if isinstance(draft, dict) else {}
 
 
+class _ManualImportSummary(TypedDict):
+    mode: str
+    topic_id: str
+    provider: str
+    provider_origin: str
+    provider_run_id: str
+    dry_run: bool
+    input_path: str
+    imported_count: int
+    accepted_count: int
+    needs_review_count: int
+    rejected_count: int
+    skipped_existing_accepted_count: int
+    malformed_count: int
+    wrong_sha256_count: int
+    missing_evidence_span_count: int
+    stored_draft_count: int
+    reason_counts: dict[str, int]
+    results: list[dict[str, object]]
+
+
 def import_manual_provider_outputs(
     topic_id: str,
     input_path: str | Path,
@@ -1066,7 +1087,7 @@ def import_manual_provider_outputs(
     packets_by_paper = {str(packet.get("paper_id") or ""): packet for packet in packet_payload["packets"]}
     items, malformed_count = _manual_output_items(path)
     reason_counts: dict[str, int] = {}
-    summary = {
+    summary: _ManualImportSummary = {
         "mode": "manual_provider_output_import",
         "topic_id": topic_id,
         "provider": "command",
@@ -1134,7 +1155,7 @@ def import_manual_provider_outputs(
         )
         summary["stored_draft_count"] += 1 if stored_record is not None else 0
         summary["results"].append(_summary_result(response, stored=stored_record is not None))
-    return summary
+    return dict(summary)
 
 
 def _provider_readiness_item(
@@ -1229,7 +1250,7 @@ def run_provider_acceptance_smoke(
     readiness_item = _provider_readiness_item(provider_config, command_exists=command_exists)
     provider_role = str(readiness_item.get("profileRole") or "").strip() or None
     readiness_status = str(readiness_item.get("readinessStatus") or "")
-    run_mode = "dry_run" if dry_run else "live_command"
+    run_mode: ProviderInvocationMode = "dry_run" if dry_run else "live_command"
 
     dry_run_summary = run_ai_review_provider(
         topic_id,

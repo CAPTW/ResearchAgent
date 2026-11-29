@@ -183,10 +183,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.run_ai_review_provider:
         provider_mode = "dry_run" if args.dry_run else (args.ai_provider_mode or ("stub" if args.ai_provider == "stub" else "live-command"))
         provider_mode = provider_mode.replace("-", "_")
+        invocation_mode: ai_provider.ProviderInvocationMode
+        if provider_mode == "dry_run":
+            invocation_mode = "dry_run"
+        elif provider_mode == "stub":
+            invocation_mode = "stub"
+        elif provider_mode == "live_command":
+            invocation_mode = "live_command"
+        else:
+            raise ValueError("provider_mode_invalid")
         output = ai_provider.run_ai_review_provider(
             args.topic,
             provider=args.ai_provider,
-            mode=provider_mode,
+            mode=invocation_mode,
             limit=args.ai_provider_limit,
             output_root=args.ai_provider_output_dir or ai_provider.DEFAULT_PROVIDER_OUTPUT_ROOT,
             run_dir=args.ai_provider_run_dir,

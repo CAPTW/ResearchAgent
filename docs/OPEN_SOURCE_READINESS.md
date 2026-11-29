@@ -226,6 +226,19 @@ without a backup or write. Production digest and migration authorization are
 unchanged. The new local feature has focused verification rather than a complete
 hosted backend result.
 
+The combined local-model and test-repair snapshot, source `f1cd250a`, was published
+normally as `d56d3a03`, with only the prior public commit as its parent. Its
+[CI run](https://github.com/CAPTW/ResearchAgent/actions/runs/40690975885) passed
+the clean frontend install, 1,087 frontend tests, 13 extension fixtures and build,
+plus 306 Windows tests. Backend stopped at a different stored-state assertion:
+1,256 passed, 30 skipped and one failed in 84.41 seconds, out of 7,088 collected.
+The recorded difference was a scheduler-update timestamp. The later PDF, compile,
+startup and fixture-immutability steps were skipped. This result is distinct from
+the fresh local candidate's 360 affected tests, 90 optional-PDF tests, compile and
+isolated TestClient checks. Those local scopes passed but are not a complete
+hosted suite. The new failure is being investigated without weakening the saved
+state comparison or attributing it to the new model feature without evidence.
+
 Local-model planning now has an explicit Ollama connection, manually supplied
 budgets and a separate V2 plan snapshot. Existing V1 plans retain their identities
 and readback. Preparing units stores local inputs without enabling inference or

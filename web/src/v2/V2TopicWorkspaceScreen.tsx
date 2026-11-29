@@ -1,3 +1,5 @@
+import { analysisKey, useReadingPosition, useWorkspaceValue } from "./WorkspaceContinuity";
+import { DashboardContinuity } from "./components/DashboardContinuity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, NavLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowClockwise, Gear, Star } from "@phosphor-icons/react";
@@ -65,17 +67,22 @@ import {
   unavailableResource,
   type ResourceState,
 } from "./resourceState";
-import { V2DashboardView } from "./views/V2DashboardView";
-import { V2InsightsView } from "./views/V2InsightsView";
-import { TemporalResearchPanel } from "./views/TemporalResearchPanel";
-import { V2PapersView } from "./views/V2PapersView";
-import { V2ReportsView } from "./views/V2ReportsView";
 import { captureSynthesis, type SynthesisSelection } from "../lib/localSynthesis";
-import { LocalSynthesisPanel } from "./views/LocalSynthesisPanel";
-import { JournalLibraryPanel } from "./views/JournalLibraryPanel";
-import { V2SettingsView, type V2SettingsSavePayload } from "./views/V2SettingsView";
+import type { V2SettingsSavePayload } from "./views/V2SettingsView";
 import { formatTimestamp } from "./appearance";
 import { useOptionalAppearance } from "./AppearanceProvider";
+
+import { deferView } from "./deferView";
+
+const PeriodReviewPanel = deferView(async () => (await import("./components/PeriodReviewPanel")).PeriodReviewPanel, "기간 리뷰");
+const V2DashboardView = deferView(async () => (await import("./views/V2DashboardView")).V2DashboardView, "대시보드");
+const V2InsightsView = deferView(async () => (await import("./views/V2InsightsView")).V2InsightsView, "분석 인사이트");
+const TemporalResearchPanel = deferView(async () => (await import("./views/TemporalResearchPanel")).TemporalResearchPanel, "분석 이력");
+const V2PapersView = deferView(async () => (await import("./views/V2PapersView")).V2PapersView, "논문 목록");
+const V2ReportsView = deferView(async () => (await import("./views/V2ReportsView")).V2ReportsView, "보고서");
+const LocalSynthesisPanel = deferView(async () => (await import("./views/LocalSynthesisPanel")).LocalSynthesisPanel, "로컬 합성");
+const JournalLibraryPanel = deferView(async () => (await import("./views/JournalLibraryPanel")).JournalLibraryPanel, "저널");
+const V2SettingsView = deferView(async () => (await import("./views/V2SettingsView")).V2SettingsView, "설정");
 
 const VALID_TABS = new Set(["dashboard", "papers", "insights", "reports", "settings"]);
 type WorkspaceTab = "dashboard" | "papers" | "insights" | "reports" | "settings";
@@ -117,6 +124,20 @@ function TopicWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
   const topicId = rawTopicId ? decodeURIComponent(rawTopicId) : "";
   const tab = rawTab && VALID_TABS.has(rawTab) ? rawTab as WorkspaceTab : "dashboard";
+  useEffect(() => {
+    // Only the requested screen, in parallel with its data; no background views.
+    const views = { dashboard: V2DashboardView, papers: V2PapersView, insights: V2InsightsView, reports: V2ReportsView, settings: V2SettingsView };
+    views[tab].preload();
+  }, [tab]);
+  const readingRoot = useReadingPosition(topicId, tab);
+  const [routeQueries, setRouteQueries] = useWorkspaceValue<Record<string, string>>(`routes:${topicId}`, {});
+  const [, selectAnalysis] = useWorkspaceValue(analysisKey(topicId, "selected"), "");
+  const [, openAnalyses] = useWorkspaceValue(analysisKey(topicId, "open"), false);
+  const routeQuery = searchParams.toString();
+  useEffect(() => { setRouteQueries(old => old[tab] === routeQuery ? old : { ...old, [tab]: routeQuery }); }, [tab, routeQuery, setRouteQueries]);
+  const requestedAnalysis = searchParams.get("analysis");
+  useEffect(() => { if (tab === "papers" && requestedAnalysis) { selectAnalysis(requestedAnalysis); openAnalyses(true); } }, [tab, requestedAnalysis, selectAnalysis, openAnalyses]);
+  const workspaceHref = (target: string) => `/topics/${encodeURIComponent(topicId)}/${target}${routeQueries[target] ? `?${routeQueries[target]}` : ""}`;
   const paperRoute = useMemo(() => parsePaperWorkspaceRoute(searchParams), [searchParams]);
   const { preferences } = useOptionalAppearance();
   const currentLocation = useRef({ topicId, tab });
@@ -678,6 +699,7 @@ function TopicWorkspace() {
 
   return (
     <div
+      ref={readingRoot}
       className="v2-topic-workspace"
       data-settings-route={tab === "settings" ? "settings" : undefined}
       data-settings-ready={tab === "settings" ? String(settingsReady) : undefined}
@@ -692,11 +714,11 @@ function TopicWorkspace() {
           <V2Button onClick={() => navigate(`/topics/${encodeURIComponent(topicId)}/settings`)}><Gear size={15} />주제 설정</V2Button>
         </div>
         <nav className="v2-topic-tabs" aria-label="주제 화면">
-          <NavLink to={`/topics/${encodeURIComponent(topicId)}/dashboard`}>대시보드</NavLink>
-          <NavLink to={`/topics/${encodeURIComponent(topicId)}/papers`}>논문 목록</NavLink>
-          <NavLink to={`/topics/${encodeURIComponent(topicId)}/insights`}>분석 인사이트</NavLink>
-          <NavLink to={`/topics/${encodeURIComponent(topicId)}/reports`}>보고서</NavLink>
-          <NavLink to={`/topics/${encodeURIComponent(topicId)}/settings`}>설정</NavLink>
+          <NavLink to={workspaceHref("dashboard")}>대시보드</NavLink>
+          <NavLink to={workspaceHref("papers")}>논문 목록</NavLink>
+          <NavLink to={workspaceHref("insights")}>분석 인사이트</NavLink>
+          <NavLink to={workspaceHref("reports")}>보고서</NavLink>
+          <NavLink to={workspaceHref("settings")}>설정</NavLink>
         </nav>
       </header>
 
@@ -736,6 +758,7 @@ function TopicWorkspace() {
             sort={paperSort}
             openPaperVersionId={openPaperVersionId}
             openEvidenceId={openEvidenceId}
+            onSelectAnalysis={id => { const next = new URLSearchParams(searchParams); next.set("analysis", id); setSearchParams(next, { replace: true }); }}
             onSearch={setPaperSearch}
             onProviderChange={setPaperProvider}
             onCollectionChange={setPaperCollectionFilter}
@@ -762,11 +785,13 @@ function TopicWorkspace() {
       ) : null}
 
       {tab === "insights" ? <TemporalResearchPanel key={`history-${topicId}`} topicId={topicId} /> : null}
+      {tab === "dashboard" ? <DashboardContinuity key={`continue-${topicId}`} topicId={topicId} papersSearch={routeQueries.papers ?? ""}/> : null}
+      {tab === "reports" ? <PeriodReviewPanel key={`period-${topicId}`} topicId={topicId} onOpenInsights={() => navigate(workspaceHref("insights"))} initialId={searchParams.get("period") ?? undefined} onSelect={id => { const next = new URLSearchParams(searchParams); next.set("period", id); setSearchParams(next, { replace: true }); }}/> : null}
       {tab === "reports" ? <JournalLibraryPanel topicId={topicId}/> : null}
       {tab === "reports" ? <LocalSynthesisPanel key={topicId} topicId={topicId} initialJobId={searchParams.get("synthesis") || undefined} onSelectJob={id => { const next = new URLSearchParams(searchParams); next.set("synthesis", id); setSearchParams(next, { replace: true }); }} /> : null}
       {!baseBusy && dashboard ? (
         <>
-          {tab === "dashboard" ? <V2DashboardView dashboard={dashboard} busyAction={busyAction} busyTaskId={busyTaskId} onRunAction={(action) => void runAction(action)} onToggleTask={(task, enabled) => void toggleTask(task, enabled)} onRunTask={(task) => void runTask(task)} onOpenReports={() => navigate(`/topics/${encodeURIComponent(topicId)}/reports`)} onOpenPapers={() => navigate(`/topics/${encodeURIComponent(topicId)}/papers`)} onOpenSettings={() => navigate(`/topics/${encodeURIComponent(topicId)}/settings`)} onRetrySchedules={() => void loadBase()} /> : null}
+          {tab === "dashboard" ? <V2DashboardView dashboard={dashboard} busyAction={busyAction} busyTaskId={busyTaskId} onRunAction={(action) => void runAction(action)} onToggleTask={(task, enabled) => void toggleTask(task, enabled)} onRunTask={(task) => void runTask(task)} onOpenReports={() => navigate(workspaceHref("reports"))} onOpenPapers={() => navigate(workspaceHref("papers"))} onOpenSettings={() => navigate(`/topics/${encodeURIComponent(topicId)}/settings`)} onRetrySchedules={() => void loadBase()} /> : null}
           {tab === "insights" && !sectionBusy ? <V2InsightsView topicId={topicId} dashboard={dashboard} recommendations={recommendations} onRecommendationsChange={data => {setRecommendations(data);setSectionStates(current=>({...current,insights:resolveResource(current.insights,true)}));}} busyAction={busyAction} onRunAction={(action) => void runAction(action)} /> : null}
           {tab === "reports" && reports && !sectionBusy ? <V2ReportsView key={topicId} reports={reports} schedules={topicSchedules} busyAction={busyAction} busyScheduleId={busyScheduleId} onGenerateReport={() => void runAction("report")} onToggleSchedule={(schedule, enabled) => void toggleSchedule(schedule, enabled)} resolveReportUrl={resolveReportUrl} /> : null}
           {tab === "settings" && !sectionBusy && sectionState.phase !== "error" ? <V2SettingsView topicId={topicId} dashboard={dashboard} profile={profile} providers={providers} notificationSettings={notificationSettings} schedules={topicSchedules} settingsStatus={settingsStatus} busy={settingsBusy} onSave={saveSettings} /> : null}

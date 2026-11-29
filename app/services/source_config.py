@@ -143,7 +143,8 @@ def provider_registry(*, checked_at: str | None = None) -> dict[str, Any]:
 def validate_requested_source_settings(raw: dict[str, Any] | None) -> None:
     if not isinstance(raw, dict):
         return
-    raw_providers = raw.get("providers") if isinstance(raw.get("providers"), dict) else {}
+    raw_providers = raw.get("providers")
+    raw_providers = raw_providers if isinstance(raw_providers, dict) else {}
     unsupported_configured = sorted(str(provider).strip() for provider in raw_providers if str(provider).strip() not in REGISTRY_PROVIDER_IDS)
     if unsupported_configured:
         raise ValueError(f"Unsupported source provider configured: {unsupported_configured[0]}")
@@ -164,10 +165,14 @@ def validate_requested_source_settings(raw: dict[str, Any] | None) -> None:
 def normalize_source_settings(raw: dict[str, Any] | None = None, *, fallback: dict[str, Any] | None = None) -> dict[str, Any]:
     fallback = dict(fallback or {})
     raw_settings = deepcopy(raw) if isinstance(raw, dict) else {}
-    raw_providers = raw_settings.get("providers") if isinstance(raw_settings.get("providers"), dict) else {}
-    raw_arxiv = raw_providers.get("arxiv") if isinstance(raw_providers.get("arxiv"), dict) else {}
-    raw_openalex = raw_providers.get("openalex") if isinstance(raw_providers.get("openalex"), dict) else {}
-    raw_crossref = raw_providers.get("crossref") if isinstance(raw_providers.get("crossref"), dict) else {}
+    raw_providers = raw_settings.get("providers")
+    raw_providers = raw_providers if isinstance(raw_providers, dict) else {}
+    raw_arxiv = raw_providers.get("arxiv")
+    raw_arxiv = raw_arxiv if isinstance(raw_arxiv, dict) else {}
+    raw_openalex = raw_providers.get("openalex")
+    raw_openalex = raw_openalex if isinstance(raw_openalex, dict) else {}
+    raw_crossref = raw_providers.get("crossref")
+    raw_crossref = raw_crossref if isinstance(raw_crossref, dict) else {}
 
     enabled_providers = _clean_text_list(raw_settings.get("enabledProviders"))
     fallback_provider = str(fallback.get("source_provider") or DEFAULT_SOURCE_PROVIDER).strip()

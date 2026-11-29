@@ -832,6 +832,14 @@ class ApiOperationsRunPlanResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+def _default_credential_policy() -> list[Literal["external_only", "env_presence_only", "operator_profile", "no_token_storage", "no_cache_inspection"]]:
+    return ["no_token_storage"]
+
+
+def _default_review_levels() -> list[Literal["abstract_only", "full_text_grounded"]]:
+    return ["full_text_grounded"]
+
+
 class ApiProviderConfigurationResponse(BaseModel):
     providerId: str = ""
     displayName: str = ""
@@ -852,7 +860,7 @@ class ApiProviderConfigurationResponse(BaseModel):
     ] = "none"
     credentialPolicy: list[
         Literal["external_only", "env_presence_only", "operator_profile", "no_token_storage", "no_cache_inspection"]
-    ] = Field(default_factory=lambda: ["no_token_storage"])
+    ] = Field(default_factory=_default_credential_policy)
     status: Literal[
         "configured_not_verified",
         "provider_smoke_only",
@@ -877,7 +885,7 @@ class ApiProviderConfigurationResponse(BaseModel):
     maxOutputChars: int = Field(default=20000, ge=1000, le=100000)
     maxPacketChars: int = Field(default=12000, ge=1000, le=100000)
     allowedTopicIds: list[str] = Field(default_factory=list)
-    allowedReviewLevels: list[Literal["abstract_only", "full_text_grounded"]] = Field(default_factory=lambda: ["full_text_grounded"])
+    allowedReviewLevels: list[Literal["abstract_only", "full_text_grounded"]] = Field(default_factory=_default_review_levels)
     allowLiveCommand: bool = False
     requiresOperatorConfirmation: bool = True
     requiresOperatorAcceptance: bool = True

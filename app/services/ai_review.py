@@ -59,7 +59,8 @@ def _span_id(span: dict[str, Any], index: int) -> str:
 
 
 def _normalized_spans(review: dict[str, Any]) -> list[dict[str, Any]]:
-    spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+    spans = review.get("evidence_spans")
+    spans = spans if isinstance(spans, list) else []
     normalized: list[dict[str, Any]] = []
     for index, span in enumerate(spans, start=1):
         if not isinstance(span, dict):
@@ -399,6 +400,8 @@ def validate_and_import_ai_review_drafts(
             if packet is None:
                 raise ValueError("packet_not_found")
             normalized = validation["normalized_draft"] or {}
+            if not isinstance(normalized, dict):
+                raise ValueError("normalized_draft_invalid")
             # Manual import rebuilds a packet from current local evidence; it cannot
             # attest that an external author or model actually received this input.
             input_record: dict[str, Any] = (

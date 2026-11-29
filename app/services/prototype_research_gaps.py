@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 from copy import deepcopy
-from typing import Any
+from typing import Any, NoReturn
 
 from app.repositories.files import iso_now_utc
 from app.services import prototype_real_corpus
@@ -130,7 +130,7 @@ def _unique(rows: list[dict[str, Any]], field: str, code: str) -> None:
         _error(code)
 
 
-def _error(code: str, *, status_code: int = 409) -> None:
+def _error(code: str, *, status_code: int = 409) -> NoReturn:
     from app.services.prototype_workspace import PrototypeWorkspaceError
 
     raise PrototypeWorkspaceError(code, status_code=status_code)

@@ -109,11 +109,13 @@ def _load_manifest(path: Path) -> dict[str, Any]:
 
 
 def _evidence_span_count(manifest: dict[str, Any], admission_item: dict[str, Any]) -> int:
-    local_verification = admission_item.get("local_verification") if isinstance(admission_item.get("local_verification"), dict) else {}
+    local_verification = admission_item.get("local_verification")
+    local_verification = local_verification if isinstance(local_verification, dict) else {}
     local_count = local_verification.get("local_evidence_span_count")
     if isinstance(local_count, int):
         return local_count
-    review = manifest.get("review") if isinstance(manifest.get("review"), dict) else {}
+    review = manifest.get("review")
+    review = review if isinstance(review, dict) else {}
     try:
         return int(review.get("evidence_span_count") or 0)
     except (TypeError, ValueError):

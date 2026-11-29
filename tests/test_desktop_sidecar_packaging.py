@@ -162,8 +162,26 @@ def test_replacement_failure_restores_both_previous_assets(tmp_path: Path, monke
     assert not list(binaries.glob(".sidecar-stage-*"))
 
 
+@pytest.fixture
+def local_launcher_temp(tmp_path: Path):
+    """Keep the D: launcher contract explicit without relocating every test DB."""
+    configured = os.environ.get("XRML_TEST_DESKTOP_TEMP_ROOT")
+    if not configured:
+        yield tmp_path
+        return
+    import tempfile
+    root = Path(configured).resolve(strict=True)
+    assert root.drive.upper() == "D:" and root.is_dir()
+    assert not root.is_relative_to(Path(__file__).resolve().parents[1])
+    with tempfile.TemporaryDirectory(prefix="incomplete-runtime-", dir=root) as owned:
+        directory = Path(owned).resolve()
+        assert directory.is_relative_to(root)
+        yield directory
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows local launcher")
-def test_local_launcher_refuses_an_incomplete_runtime_before_starting(tmp_path: Path) -> None:
+def test_local_launcher_refuses_an_incomplete_runtime_before_starting(local_launcher_temp: Path) -> None:
+    tmp_path = local_launcher_temp
     repo = Path(__file__).resolve().parents[1]
     bundle = tmp_path / "bundle"
     bundle.mkdir()

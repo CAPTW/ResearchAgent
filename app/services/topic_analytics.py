@@ -468,7 +468,8 @@ def _metric(value: float, sparkline: list[float]) -> dict[str, Any]:
 
 
 def _analysis_timestamp(run: dict[str, Any]) -> str | None:
-    steps = run.get("steps") if isinstance(run.get("steps"), list) else []
+    steps = run.get("steps")
+    steps = steps if isinstance(steps, list) else []
     analyzed = False
     for step in steps:
         if not isinstance(step, dict):
@@ -619,8 +620,10 @@ def _keyword_details(
         paper_id = str(item.get("paper_id") or _paper_identity(item)).strip()
         title = str(item.get("title") or "제목 없음").strip() or "제목 없음"
         run_id = _run_id(run)
-        triage = item.get("triage") if isinstance(item.get("triage"), dict) else {}
-        keyword_hits = item.get("keyword_hits") if isinstance(item.get("keyword_hits"), dict) else {}
+        triage = item.get("triage")
+        triage = triage if isinstance(triage, dict) else {}
+        keyword_hits = item.get("keyword_hits")
+        keyword_hits = keyword_hits if isinstance(keyword_hits, dict) else {}
         primary_hits = [
             str(value).strip()
             for value in [*(triage.get("hits_primary") or []), *(keyword_hits.get("primary") or [])]

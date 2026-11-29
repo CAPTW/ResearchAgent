@@ -53,7 +53,8 @@ def _known_exclusion_ids(manifest: dict[str, Any]) -> list[str]:
 
 
 def _acquisition(manifest: dict[str, Any]) -> dict[str, Any]:
-    return manifest.get("acquisition") if isinstance(manifest.get("acquisition"), dict) else {}
+    acquisition = manifest.get("acquisition")
+    return acquisition if isinstance(acquisition, dict) else {}
 
 
 def _effective_bounds(

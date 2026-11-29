@@ -1,3 +1,4 @@
+import { V2Kpi } from "../V2Kpi";
 import { useRef, useState } from "react";
 import { ReportVersionPanel } from "./ReportVersionPanel";
 import {
@@ -13,7 +14,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 
 import type { ApiReportHubItem, ApiReportsResponse, TopicAction, TopicSchedule } from "../../lib/api";
 import { reportDownloadableArtifactCount } from "../../lib/reportArtifacts";
-import { V2Button, V2Empty, V2Kpi, V2Panel, V2Toggle, V2_CHART_COLORS, V2_TOOLTIP_STYLE } from "../V2Primitives";
+import { V2Button, V2Empty, V2Panel, V2Toggle, V2_CHART_COLORS, V2_TOOLTIP_STYLE } from "../V2Primitives";
 import { formatTimestamp } from "../appearance";
 import { useOptionalAppearance } from "../AppearanceProvider";
 

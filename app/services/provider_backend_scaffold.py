@@ -1834,7 +1834,7 @@ def plan_provider_tiny_proof(
     selected_surface_id = first.get("surfaceId") if first else None
     selected = next((candidate for candidate in candidates if candidate.surface_id == selected_surface_id), None)
     auth_env_names = selected.provider_auth_env_name_candidates() if selected else ()
-    reason_codes = (
+    reason_codes: tuple[str, ...] = (
         "non_live_precondition_plan_only",
         "tiny_proof_not_executed",
         "provider_command_not_run",

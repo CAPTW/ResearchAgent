@@ -161,17 +161,21 @@ def _run_has_report_intent(run: dict[str, Any]) -> bool:
     source = str(run.get("source") or "").strip().lower()
     if source.endswith(":report"):
         return True
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     task_type = str(schedule_context.get("task_type") or "").strip().lower()
     if task_type in REPORT_TASK_TYPES:
         return True
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
     return _request_indicates_report(request)
 
 
 def _existing_report_artifact_path(run: dict[str, Any]) -> str | None:
-    artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), dict) else {}
-    prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    artifacts = run.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, dict) else {}
+    prototype = run.get("prototype")
+    prototype = prototype if isinstance(prototype, dict) else {}
     fields = (
         ("report_markdown", "research_plan_markdown")
         if prototype.get("schema_version") == PROTOTYPE_SCHEMA_VERSION
@@ -520,6 +524,7 @@ def attach_run_context(
 def _execute_pipeline(run_id: str) -> None:
     run = _mark_run_started(run_id)
     paths = build_run_paths(run_id)
+    fallback_path: str | None
     profile = run["profile"]
     request = run["request"]
     domain_context = research_domain.research_domain_context_for_run(run)
@@ -708,7 +713,8 @@ def _execute_pipeline(run_id: str) -> None:
             _append_event(run_id, "step.skipped", {"step": "experiment"})
 
         run = load_run_record(run_id)
-        prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+        prototype = run.get("prototype")
+        prototype = prototype if isinstance(prototype, dict) else {}
         if prototype.get("schema_version") == PROTOTYPE_SCHEMA_VERSION:
             from app.services import prototype as prototype_service
 
@@ -846,7 +852,8 @@ def rerun_run(parent_run_id: str, request: RunRerunRequest, *, owner_user_id: st
         topic_profile_id=parent_run.get("topic_profile_id"),
     )
     child_run = load_run_record(child_run["run_id"])
-    parent_prototype = parent_run.get("prototype") if isinstance(parent_run.get("prototype"), dict) else {}
+    parent_prototype = parent_run.get("prototype")
+    parent_prototype = parent_prototype if isinstance(parent_prototype, dict) else {}
     if parent_prototype.get("schema_version") == PROTOTYPE_SCHEMA_VERSION:
         child_run["prototype"] = {
             **deepcopy(parent_prototype),
@@ -900,7 +907,7 @@ def get_run(run_id: str) -> dict[str, Any]:
     return normalize_payload_references(presented, run_id=run_id)
 
 
-def list_runs(limit: int = 50) -> list[dict[str, Any]]:
+def list_runs(limit: int | None = 50) -> list[dict[str, Any]]:
     return [
         normalize_payload_references(
             experiments.present_run_experiment_status(run),
@@ -927,7 +934,8 @@ def get_run_report(run_id: str) -> dict[str, Any]:
 def get_run_report_path(run_id: str) -> str | None:
     run = load_run_record(run_id)
     artifacts = run.get("artifacts", {})
-    prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    prototype = run.get("prototype")
+    prototype = prototype if isinstance(prototype, dict) else {}
     if prototype.get("schema_version") == PROTOTYPE_SCHEMA_VERSION:
         report_path = artifacts.get("report_markdown") or artifacts.get("research_plan_markdown")
     else:

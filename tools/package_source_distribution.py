@@ -654,6 +654,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  - {path}  [{why}]")
     print(f"unpacked bytes {result.unpacked_bytes}")
     if result.archive_path:
+        assert result.manifest_path is not None  # build returns archive and manifest together.
         print(f"archive        {result.archive_path.name}")
         print(f"archive bytes  {result.archive_bytes}")
         print(f"archive sha256 {result.archive_sha256}")

@@ -228,7 +228,10 @@ def _read_text_file(path: Path, max_text_chars: int) -> dict[str, Any] | None:
 def _page_number(page: dict[str, Any], fallback: int) -> int:
     for key in ("page", "page_number", "number"):
         try:
-            value = int(page.get(key))
+            raw_value = page.get(key)
+            if raw_value is None:
+                continue
+            value = int(raw_value)
         except (TypeError, ValueError):
             continue
         if value > 0:
@@ -504,8 +507,10 @@ def _source_provider_for_row(run: dict[str, Any], item: dict[str, Any]) -> str |
         text = str(item.get(key) or "").strip()
         if text:
             return text
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
-    source_settings = request.get("source_settings") if isinstance(request.get("source_settings"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
+    source_settings = request.get("source_settings")
+    source_settings = source_settings if isinstance(source_settings, dict) else {}
     return str(source_settings.get("defaultProvider") or request.get("source_provider") or "").strip() or None
 
 
@@ -702,7 +707,8 @@ def _normalized_paper_id_filter(values: list[str] | None) -> set[str]:
 
 
 def _candidate_previous_acquisition_status(candidate: dict[str, Any]) -> str | None:
-    item = candidate.get("_item") if isinstance(candidate.get("_item"), dict) else {}
+    item = candidate.get("_item")
+    item = item if isinstance(item, dict) else {}
     status = str(
         item.get("pdf_acquisition_status")
         or item.get("acquisition_status")
@@ -919,7 +925,8 @@ def validate_reviewed_artifact_content(review: dict[str, Any]) -> dict[str, Any]
     status = str(review.get("full_text_status") or "unavailable")
     run_id = str(review.get("run_id") or "")
     artifact_path = str(review.get("full_text_artifact_path") or "").strip()
-    spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+    spans = review.get("evidence_spans")
+    spans = spans if isinstance(spans, list) else []
     expected_hash = str(review.get("source_text_sha256") or "").strip()
     result: dict[str, Any] = {
         "valid": False,
@@ -1676,7 +1683,8 @@ def refresh_reviews_for_topic(
             summary["full_text_available_count"] += 1
         elif status == "reviewed":
             summary["full_text_reviewed_count"] += 1
-            spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+            spans = review.get("evidence_spans")
+            spans = spans if isinstance(spans, list) else []
             span_lengths = [len(str(span.get("text") or "").strip()) for span in spans if isinstance(span, dict)]
             if not review.get("source_text_sha256") or not span_lengths:
                 summary["audit_summary"]["no_evidence_span_count"] += 1

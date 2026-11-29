@@ -1057,7 +1057,7 @@ class EvidenceSearchService:
         search_terms = [normalized, *tokens]
         if normalized in by_name:
             search_terms.extend(by_name[normalized].normalizedNames)
-        paper_patterns = ()
+        paper_patterns: tuple[str, ...] = ()
         if normalized and normalized.isascii():
             paper_patterns = tuple(
                 dict.fromkeys(f"%{repository.escape_like(term)}%" for term in search_terms if term)
@@ -1248,7 +1248,7 @@ class EvidenceSearchService:
         span_refs = text_list("evidence_span_refs_used")
         proof_refs_used = text_list("proof_artifact_refs_used")
         proof_ref = text_value("proof_artifact_ref")
-        if not all((draft_id, family_id, surface_id)) or None in (review_ids, paper_ids, span_refs, proof_refs_used):
+        if not draft_id or not family_id or not surface_id or None in (review_ids, paper_ids, span_refs, proof_refs_used):
             return None, [WarningCode.malformed_provider_report]
         proof_refs = list(dict.fromkeys([proof_ref, *(proof_refs_used or [])])) if proof_ref else list(proof_refs_used or [])
         return (
@@ -1788,6 +1788,7 @@ class EvidenceSearchService:
         authEnabled: bool = False,
         userId: str | None = None,
     ) -> EvidenceDetailResponse:
+        corpus_kinds: tuple[str, ...]
         kind, identity = decode_result_id(resultId)
         if kind == ResultKind.paper.value:
             query = identity

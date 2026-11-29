@@ -67,7 +67,8 @@ def _resolve_preview_path(run: dict[str, Any]) -> str | None:
 
 
 def _schedule_task_type(run: dict[str, Any]) -> str:
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     return str(schedule_context.get("task_type") or "").strip().lower()
 
 
@@ -83,7 +84,8 @@ def _has_report_intent(run: dict[str, Any]) -> bool:
     if _resolve_report_path(run) or _resolve_preview_path(run):
         return True
 
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
     if request and _request_has_report_intent(request):
         return True
 
@@ -130,8 +132,10 @@ def _report_title(run: dict[str, Any], report_path: str | None) -> str:
 
 
 def _source_providers(run: dict[str, Any]) -> list[str]:
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
-    source_settings = request.get("source_settings") if isinstance(request.get("source_settings"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
+    source_settings = request.get("source_settings")
+    source_settings = source_settings if isinstance(source_settings, dict) else {}
     enabled = source_settings.get("enabledProviders")
     if isinstance(enabled, list):
         providers = [str(provider).strip() for provider in enabled if str(provider).strip()]
@@ -185,7 +189,8 @@ def _completed_version_summary(run_id: str) -> dict[str, Any]:
 
 
 def _latest_version_export_artifacts(version: dict[str, Any]) -> list[dict[str, Any]]:
-    artifacts = version.get("artifacts") if isinstance(version.get("artifacts"), list) else []
+    artifacts = version.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, list) else []
     return [artifact for artifact in artifacts if isinstance(artifact, dict)]
 
 

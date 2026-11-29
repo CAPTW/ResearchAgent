@@ -22,6 +22,7 @@ from app.schemas.mcp import (
     McpGetRunStatusRequest,
     McpOutlineSectionSummaryResponse,
     McpPaperDetailsResponse,
+    McpRelatedPaperResponse,
     McpPaperSummaryResponse,
     McpReviewSummaryResponse,
     McpRunStatusResponse,
@@ -152,13 +153,13 @@ def _fetch_paper_details(arguments: dict[str, Any]) -> dict[str, Any]:
         note_available=bool(detail.get("note_content")),
         ranking_explanation=list(detail.get("ranking_explanation", [])),
         related_papers=[
-            {
+            McpRelatedPaperResponse.model_validate({
                 "paper_id": item.get("paper_id", ""),
                 "title": item.get("title", ""),
                 "score": int(item.get("score", 0) or 0),
                 "theme": item.get("theme", "Uncategorized"),
                 "relation": item.get("relation", "related"),
-            }
+            })
             for item in detail.get("related_papers", [])
         ],
         review=(

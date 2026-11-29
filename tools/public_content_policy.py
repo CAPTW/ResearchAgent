@@ -27,6 +27,19 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tools.recovered_source_baseline import PRESERVED_DOCUMENTS
+else:
+    try:
+        from tools.recovered_source_baseline import PRESERVED_DOCUMENTS
+    except ModuleNotFoundError as exc:
+        if exc.name != "tools":
+            raise
+        # The source-distribution CLI also runs directly without an installation.
+        from recovered_source_baseline import PRESERVED_DOCUMENTS  # type: ignore[no-redef]
+
 POLICY_FILENAME = "public_content_policy.json"
 POLICY_PATH = Path(__file__).resolve().parent / POLICY_FILENAME
 # Tracked repository-relative path of the policy and its loader, so the packager
@@ -91,6 +104,7 @@ class ContentPolicy:
     reason_codes: dict[str, str] = field(default_factory=dict)
     curated_allowlist: tuple[str, ...] = ()
     curated_cap: int = 12
+    preserved_untracked: frozenset[str] = frozenset()
 
     def is_document(self, path: str) -> bool:
         """Whether `path` is governed by the document inventory.
@@ -147,9 +161,13 @@ class ContentPolicy:
         Stale entries are an error rather than a harmless leftover: a path that
         stops existing and later returns would silently inherit a role decided
         for a file nobody can now inspect.
+
+        Only the finite, hash-pinned preservation disposition may be outside
+        Git. Private source admission separately verifies its root and bytes;
+        the packager never reads these external files into a distribution.
         """
         present = set(tracked)
-        return sorted(p for p in self.documents if p not in present)
+        return sorted(p for p in self.documents if p not in present and p not in self.preserved_untracked)
 
 
 def load(path: Path | None = None, *, data: bytes | None = None) -> ContentPolicy:
@@ -220,6 +238,11 @@ def load(path: Path | None = None, *, data: bytes | None = None) -> ContentPolic
         raise PolicyError(f"curated allowlist holds {len(declared)} documents; the cap is {cap}")
 
 
+    preserved = raw.get("preserved_untracked_documents", {})
+    if not isinstance(preserved, dict) or (preserved and (preserved != PRESERVED_DOCUMENTS
+                      or any(documents.get(p) != "INTERNAL_HISTORICAL" for p in preserved))):
+        raise PolicyError("unapproved preserved document disposition")
+
     return ContentPolicy(
         version=version,
         documents=dict(documents),
@@ -228,6 +251,7 @@ def load(path: Path | None = None, *, data: bytes | None = None) -> ContentPolic
         reason_codes=dict(raw.get("reason_codes") or {}),
         curated_allowlist=tuple(raw.get("curated_public_allowlist") or ()),
         curated_cap=int(raw.get("curated_public_cap", 12)),
+        preserved_untracked=frozenset(preserved),
         extensions=frozenset(e.lower() for e in raw.get("document_extensions") or ()),
         exact_names=frozenset(raw.get("document_exact_names") or ()),
         prefixes=tuple(raw.get("document_prefixes") or ()),
@@ -295,6 +319,9 @@ def load_cached() -> ContentPolicy:
 def validate_against(tracked: list[str], policy: ContentPolicy | None = None) -> ContentPolicy:
     """Load the policy and require it to describe `tracked` exactly."""
     resolved = policy or load()
+    retracked = sorted(set(tracked) & resolved.preserved_untracked)
+    if retracked:
+        raise PolicyError(f"preserved documents must remain outside Git: {retracked}")
     unclassified = resolved.unclassified(tracked)
     if unclassified:
         listed = "\n".join(f"  {p}" for p in unclassified[:20])

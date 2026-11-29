@@ -161,7 +161,8 @@ def _check_proposed_registry(proposed_registry: dict[str, Any], *, topic_id: str
 
 
 def _manifest_hashes_fresh(proposed_registry: dict[str, Any], *, project_root: Path, report: dict[str, Any]) -> bool:
-    entries = proposed_registry.get("manifest_entries") if isinstance(proposed_registry.get("manifest_entries"), list) else []
+    entries = proposed_registry.get("manifest_entries")
+    entries = entries if isinstance(entries, list) else []
     fresh = True
     report["manifest_entry_count"] = len(entries)
     report["fresh_manifest_entries"] = 0
@@ -209,7 +210,8 @@ def _manifest_hashes_fresh(proposed_registry: dict[str, Any], *, project_root: P
 
 
 def _proposal_safety_flags_valid(proposal: dict[str, Any], report: dict[str, Any]) -> None:
-    safety_flags = proposal.get("safety_flags") if isinstance(proposal.get("safety_flags"), dict) else {}
+    safety_flags = proposal.get("safety_flags")
+    safety_flags = safety_flags if isinstance(safety_flags, dict) else {}
     if safety_flags.get("live_replay_executed") is True:
         _add_reason(report, "production_apply_live_replay_forbidden")
     if safety_flags.get("provider_oauth_external_ai_used") is True:
@@ -418,8 +420,10 @@ def run_production_apply_preflight(
             proposal = None
 
         if proposal is not None:
+            proposed_registry = proposal.get("proposed_registry")
+            proposed_registry = proposed_registry if isinstance(proposed_registry, dict) else {}
             report["topic_id"] = topic_id or str(
-                (proposal.get("proposed_registry") if isinstance(proposal.get("proposed_registry"), dict) else {}).get("topic_id") or ""
+                proposed_registry.get("topic_id") or ""
             ) or topic_id
             generated_at_present = "proposal_generated_at" in proposal
             generated_at_raw = proposal.get("proposal_generated_at")

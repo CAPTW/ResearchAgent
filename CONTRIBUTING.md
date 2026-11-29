@@ -178,10 +178,12 @@ findings must be zero. Broad `ignore`, `per-file-ignores` and `# noqa` are not a
 
 ### The mypy debt baseline
 
-Mypy is a gate, but not a cleanliness gate. The tree is classified
-`mypy_debt_baselined`: **559 errors, 20 notes, 579 diagnostics across 69 files** are recorded
-in `tools/mypy_baseline.json`. That is the agreed debt, not an achievement -- this repository
-is **not mypy-clean**, and no change should claim otherwise.
+The configured mypy scope is clean: **0 errors, 0 notes, 0 diagnostics across 0 files**
+are recorded in `tools/mypy_baseline.json`. The schema keeps the historical
+`mypy_debt_baselined` classification for compatibility; its diagnostic set is empty.
+This is not a repository-wide strict-typing claim: the existing scope, overrides
+and `check_untyped_defs = false` setting are unchanged. No new suppression, Any
+annotation, or scope reduction was used to clear the backlog.
 
 Check the debt against the baseline:
 
@@ -234,5 +236,5 @@ outside the repository. Never commit a tool cache.
 
 ### What these gates do not claim
 
-Ruff core clean is not Ruff `ALL` clean. `mypy_debt_baselined` is not mypy-clean. Neither is
-production readiness, staging readiness, or release approval.
+Ruff core clean is not Ruff `ALL` clean. A clean configured mypy scope does not
+certify runtime behavior, production readiness, staging readiness, or release approval.

@@ -331,6 +331,7 @@ def _resolution(
 
 
 def resolve_artifact_reference(value: str | None, *, run_id: str | None = None) -> ArtifactReferenceResolution:
+    portable: str | None
     if value is None or not str(value).strip():
         return _resolution(
             original_ref=value,

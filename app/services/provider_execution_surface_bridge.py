@@ -731,16 +731,16 @@ def plan_provider_output_class_execution(
         accepted=proof_present,
         profile_status=surface.profile_status,
     )
-    reason_codes = [
+    readiness_reasons = [
         *surface.blocked_reason_codes,
         gate.blocked_reason or "",
         "explicit_live_approval_missing" if not live_execution_approved else "explicit_live_approval_supplied_non_live",
         "provider_execution_refused_non_live",
     ]
     if surface.adapter_kind != "executable_adapter":
-        reason_codes.append(f"{surface.adapter_kind}_cannot_execute")
+        readiness_reasons.append(f"{surface.adapter_kind}_cannot_execute")
     if not surface.configured:
-        reason_codes.append("provider_not_configured_for_live_proof")
+        readiness_reasons.append("provider_not_configured_for_live_proof")
     blocked_reason = (
         gate.blocked_reason
         or "provider_execution_refused_non_live"
@@ -759,7 +759,7 @@ def plan_provider_output_class_execution(
         would_execute_provider=False,
         blocked=True,
         blocked_reason=blocked_reason,
-        reason_codes=_unique(reason_codes),
+        reason_codes=_unique(readiness_reasons),
         required_proof_level=gate.required_proof_level,
         current_proof_level=gate.current_proof_level,
         proof_present=gate.proof_present,

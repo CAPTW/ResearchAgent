@@ -258,7 +258,8 @@ def verify_manifest(
         _add_pass(result, "review_row")
         result["local_status"] = review.get("full_text_status")
         result["local_source_text_sha256"] = review.get("source_text_sha256")
-        spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+        spans = review.get("evidence_spans")
+        spans = spans if isinstance(spans, list) else []
         result["local_evidence_span_count"] = len(spans)
 
         expected_status = str((manifest.get("review") or {}).get("expected_status") or "")

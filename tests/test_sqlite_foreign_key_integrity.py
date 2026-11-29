@@ -7,6 +7,7 @@ import re
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,43 @@ RELATIONSHIPS = (
     (integrity.STORE_METADATA, "report_sections"),
     (integrity.STORE_SCHEDULER, "scheduler_queue_items"),
 )
+
+
+@pytest.mark.parametrize("mode", ["", None, "DEFERRED", "IMMEDIATE", "EXCLUSIVE"])
+def test_managed_connection_preserves_requested_transaction_mode(tmp_path, mode) -> None:
+    with integrity.open_sqlite_read_write(
+        tmp_path / "mode.sqlite3", store=integrity.STORE_METADATA,
+        timeout_seconds=1.0, isolation_level=mode,
+    ) as connection:
+        assert connection.isolation_level == mode
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        connection.execute("CREATE TABLE sample (value INTEGER)")
+        connection.execute("INSERT INTO sample VALUES (1)")
+        assert connection.in_transaction is (mode is not None)
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connection.execute("SELECT 1")
+
+
+def test_migration_rejects_a_final_ready_plan_without_digest(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "metadata.sqlite3"
+    _create_database(path, integrity.STORE_METADATA, legacy=True)
+    original_plan = migrations.plan_sqlite_foreign_key_migration
+    initial = original_plan(store=integrity.STORE_METADATA, path=path)
+    assert initial.plan_digest is not None
+
+    def missing_final_digest(
+        *, store: str, path: Path,
+        timeout_seconds: float = migrations.DEFAULT_MIGRATION_TIMEOUT_SECONDS,
+    ) -> migrations.MigrationPlan:
+        plan = original_plan(store=store, path=path, timeout_seconds=timeout_seconds)
+        return replace(plan, plan_digest=None) if plan.status == integrity.STATUS_READY else plan
+
+    monkeypatch.setattr(migrations, "plan_sqlite_foreign_key_migration", missing_final_digest)
+    with pytest.raises(migrations.SqliteForeignKeyVerificationFailed):
+        migrations.apply_sqlite_foreign_key_migration(
+            store=integrity.STORE_METADATA, path=path,
+            expected_plan_digest=initial.plan_digest,
+        )
 
 
 def _sha256(path: Path) -> str:

@@ -101,7 +101,8 @@ def _build_deployment_snapshot() -> tuple[dict[str, Any] | None, list[str]]:
 
 def _auth_check(deployment: dict[str, Any] | None) -> dict[str, Any]:
     if deployment:
-        auth = deployment.get("auth") if isinstance(deployment.get("auth"), dict) else {}
+        auth = deployment.get("auth")
+        auth = auth if isinstance(auth, dict) else {}
         return {
             "mode": auth.get("mode") or os.getenv("AUTH_MODE", "disabled"),
             "auth_enabled": bool(auth.get("auth_enabled", False)),

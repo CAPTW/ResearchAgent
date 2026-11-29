@@ -640,7 +640,7 @@ def _event_core(
         "after_digest": after_digest,
         "reason_code": reason_code,
     })
-    event = {
+    event: dict[str, object] = {
         "event_id": f"change-{_digest(identity)[:28]}",
         **identity,
         "event_signature": event_signature,
@@ -1442,7 +1442,8 @@ def execute_due_schedule(
         network_policy=str(schedule["network_policy"]),
     )
     finalized = finalize_refresh_result(result)
-    refresh = finalized.get("refresh") if isinstance(finalized.get("refresh"), dict) else finalized
+    refresh = finalized.get("refresh")
+    refresh = refresh if isinstance(refresh, dict) else finalized
     briefing = finalized["briefing"]
     completed = _complete_job(str(job["job_id"]), refresh, briefing)
     return {"job": completed, "refresh": refresh, "briefing": briefing, "duplicate": False}

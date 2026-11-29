@@ -26,6 +26,7 @@ import pytest
 from tests.source_tree_context import inspect_source_tree
 from tools import public_content_policy as pcp
 from tools import public_path_scan as pps
+from tools.recovered_source_baseline import MANIFEST_PATH
 from tests import history_contract_baseline as hcb
 from tests.history_contract_baseline import (
     current_bytes_match,
@@ -87,7 +88,8 @@ CURRENT_PREPARATION_POLICY_DELTA = {
     "docs/BROWSER_COLLECTION.md", "docs/MODEL_CONNECTIONS.md",
     "docs/roadmap/current-local-status.md", "docs/roadmap/model-connections.md",
 }
-FINAL_APPROVED_POLICY_DELTA = M0_APPROVED_POLICY_DELTA | M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA
+RECOVERY_POLICY_DELTA = {MANIFEST_PATH}
+FINAL_APPROVED_POLICY_DELTA = M0_APPROVED_POLICY_DELTA | M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA
 DESIGN_QA_SOURCE_PIN = {
     "baseline_request_commits": [HISTORICAL_DISPOSITION_BASE_COMMIT],
     "fixture_schema_version": 1,
@@ -200,7 +202,15 @@ class TestExactPromotionClosure:
         after = json.loads((REPO / "tools/public_content_policy.json").read_text(encoding="utf-8"))
         _assert_exact_policy_delta(before, m0_after, M0_APPROVED_POLICY_DELTA)
         _assert_exact_policy_delta(before, after, FINAL_APPROVED_POLICY_DELTA)
-        _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA)
+        _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA)
+
+    def test_recovery_manifest_is_an_excluded_internal_artifact(self, policy, source_context) -> None:
+        assert policy.documents[MANIFEST_PATH] == "INTERNAL_ARTIFACT"
+        assert MANIFEST_PATH not in policy.shipping_documents()
+        if source_context.is_public:
+            source_context.assert_excluded([MANIFEST_PATH])
+        else:
+            assert source_context.recovered_baseline
 
     def test_an_eighth_policy_delta_is_rejected(self, source_context) -> None:
         before = source_historical_policy(source_context, M0_POLICY_BASE_COMMIT, "tools/public_content_policy.json")
@@ -215,7 +225,7 @@ class TestExactPromotionClosure:
         with pytest.raises(AssertionError, match="unexpected documents delta"):
             _assert_exact_policy_delta(before, after, FINAL_APPROVED_POLICY_DELTA)
         with pytest.raises(AssertionError, match="unexpected documents delta"):
-            _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA)
+            _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA)
 
     def test_promotion_is_exact_not_a_directory_rule(self, policy) -> None:
         """Siblings of a promoted file must stay closed."""

@@ -469,7 +469,7 @@ def parse_esummary(body: bytes, expected_ids: list[str]) -> list[dict[str, Any]]
             continue
         authors = [str(item.get("name") or "") for item in summary.get("authors", []) if isinstance(item, dict)]
         languages = [str(item).lower() for item in summary.get("lang", []) or []]
-        candidate = {
+        candidate: dict[str, object] = {
             "uid": uid,
             "pmcid": pmcid,
             "pmid": identifiers.get("pmid") or None,
@@ -1519,7 +1519,8 @@ def _failure_record(run: dict[str, Any], client: PmcNetworkClient, code: str, re
 
 def execute_real_corpus_run(run_id: str, *, client: PmcNetworkClient | None = None) -> dict[str, Any]:
     run = load_run_record(run_id)
-    prototype_record = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    prototype_record = run.get("prototype")
+    prototype_record = prototype_record if isinstance(prototype_record, dict) else {}
     if prototype_record.get("schema_version") != REAL_CORPUS_SCHEMA:
         raise RealCorpusError("real_corpus_run_tag_missing")
     network = client or PmcNetworkClient()
@@ -2196,7 +2197,8 @@ def check_for_corpus_updates(*, client: PmcNetworkClient | None = None) -> dict[
 
 def load_public_record(run_id: str) -> dict[str, Any]:
     run = load_run_record(run_id)
-    prototype_record = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    prototype_record = run.get("prototype")
+    prototype_record = prototype_record if isinstance(prototype_record, dict) else {}
     if prototype_record.get("schema_version") != REAL_CORPUS_SCHEMA:
         raise RealCorpusError("real_corpus_run_tag_missing")
     path = _public_record_path(run_id)
@@ -2304,8 +2306,10 @@ def replay_real_corpus_run(run_id: str) -> dict[str, Any]:
 
 
 def real_corpus_run_summary(run: dict[str, Any]) -> dict[str, Any]:
-    prototype_record = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
-    real = prototype_record.get("real_corpus") if isinstance(prototype_record.get("real_corpus"), dict) else {}
+    prototype_record = run.get("prototype")
+    prototype_record = prototype_record if isinstance(prototype_record, dict) else {}
+    real = prototype_record.get("real_corpus")
+    real = real if isinstance(real, dict) else {}
     return {
         "run_id": str(run.get("run_id") or ""),
         "topic_profile_id": run.get("topic_profile_id"),

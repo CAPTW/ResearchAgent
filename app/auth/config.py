@@ -161,27 +161,25 @@ class AuthSettings(BaseModel):
 
     @classmethod
     def from_environment(cls) -> "AuthSettings":
-        return cls(
-            auth_mode=str(os.getenv("AUTH_MODE", "disabled") or "disabled").strip().lower(),
-            session_secret=os.getenv("SESSION_SECRET"),
-            app_base_url=os.getenv("APP_BASE_URL") or "http://127.0.0.1:8000",
-            web_app_base_path=os.getenv("WEB_APP_BASE_PATH") or "/app",
-            oidc_issuer=os.getenv("OIDC_ISSUER"),
-            oidc_client_id=os.getenv("OIDC_CLIENT_ID"),
-            oidc_client_secret=os.getenv("OIDC_CLIENT_SECRET"),
-            oidc_audience=os.getenv("OIDC_AUDIENCE"),
-            oidc_scopes=os.getenv("OIDC_SCOPES") or "openid profile email",
-            cookie_secure=(
-                None
+        return cls.model_validate({
+                   'auth_mode': str(os.getenv("AUTH_MODE", "disabled") or "disabled").strip().lower(),
+                   'session_secret': os.getenv("SESSION_SECRET"),
+                   'app_base_url': os.getenv("APP_BASE_URL") or "http://127.0.0.1:8000",
+                   'web_app_base_path': os.getenv("WEB_APP_BASE_PATH") or "/app",
+                   'oidc_issuer': os.getenv("OIDC_ISSUER"),
+                   'oidc_client_id': os.getenv("OIDC_CLIENT_ID"),
+                   'oidc_client_secret': os.getenv("OIDC_CLIENT_SECRET"),
+                   'oidc_audience': os.getenv("OIDC_AUDIENCE"),
+                   'oidc_scopes': os.getenv("OIDC_SCOPES") or "openid profile email",
+                   'cookie_secure': None
                 if os.getenv("COOKIE_SECURE") is None
-                else str(os.getenv("COOKIE_SECURE")).strip().lower() in {"1", "true", "yes", "on"}
-            ),
-            cookie_samesite=str(os.getenv("COOKIE_SAMESITE", "lax") or "lax").strip().lower(),
-            trust_proxy_headers=str(os.getenv("TRUST_PROXY_HEADERS", "")).strip().lower() in {"1", "true", "yes", "on"},
-            allowed_origins=_split_csv_env(os.getenv("ALLOWED_ORIGINS")),
-            admin_user_ids=_split_csv_env(os.getenv("ADMIN_USER_IDS")),
-            admin_user_emails=_split_csv_env(os.getenv("ADMIN_USER_EMAILS")),
-        )
+                else str(os.getenv("COOKIE_SECURE")).strip().lower() in {"1", "true", "yes", "on"},
+                   'cookie_samesite': str(os.getenv("COOKIE_SAMESITE", "lax") or "lax").strip().lower(),
+                   'trust_proxy_headers': str(os.getenv("TRUST_PROXY_HEADERS", "")).strip().lower() in {"1", "true", "yes", "on"},
+                   'allowed_origins': _split_csv_env(os.getenv("ALLOWED_ORIGINS")),
+                   'admin_user_ids': _split_csv_env(os.getenv("ADMIN_USER_IDS")),
+                   'admin_user_emails': _split_csv_env(os.getenv("ADMIN_USER_EMAILS")),
+               })
 
 
 @lru_cache(maxsize=1)

@@ -242,7 +242,8 @@ def _build_base_patch_conflicts(structured_patch: dict[str, Any]) -> list[dict[s
     candidate_id = structured_patch.get("candidate_id")
     merge_intent = str(structured_patch.get("merge_intent") or "create_candidate_section")
     blocks = [block for block in structured_patch.get("blocks", []) if isinstance(block, dict)]
-    target_resolution = structured_patch.get("target_resolution") if isinstance(structured_patch.get("target_resolution"), dict) else {}
+    target_resolution = structured_patch.get("target_resolution")
+    target_resolution = target_resolution if isinstance(target_resolution, dict) else {}
     target_summary = _target_resolution_summary(target_resolution)
     anchor_summary = _anchor_summary(blocks)
     provenance = dict(structured_patch.get("provenance") or {})
@@ -705,7 +706,9 @@ def build_structured_patch(
         "blocks": blocks,
         "created_at": created_at,
     }
-    return enrich_structured_patch_conflicts(structured_patch)
+    enriched = enrich_structured_patch_conflicts(structured_patch)
+    assert enriched is not None  # A constructed dictionary always enriches to a dictionary.
+    return enriched
 
 
 def build_body_patch_preview(
@@ -1056,7 +1059,7 @@ def _find_history_entry(run_id: str, action_id: str | None) -> dict[str, Any] | 
     return next((item for item in _read_history(run_id) if item.get("action_id") == action_id), None)
 
 
-def _section_after_map(entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _section_after_map(entry: dict[str, Any]) -> dict[str, dict[str, Any] | None]:
     return {
         str(section.get("section_id")): section.get("after_section_snapshot")
         for section in entry.get("affected_sections", [])
@@ -1091,6 +1094,7 @@ def get_outline_action_history_diff(
             "warnings": ["No outline action history is available for this run yet."],
         }
 
+    to_entry = None
     if to_action_id is None and from_action_id is None:
         to_entry = history[-1]
         from_entry = None
@@ -1117,7 +1121,7 @@ def get_outline_action_history_diff(
             for section in outline.get("sections", [])
             if isinstance(section, dict) and section.get("section_id")
         }
-        items = []
+        current_items = []
         for section in to_entry.get("affected_sections", []):
             if not isinstance(section, dict):
                 continue
@@ -1129,16 +1133,16 @@ def get_outline_action_history_diff(
                 warnings=section.get("warnings", []),
             )
             affected["title"] = section.get("title") or affected.get("title") or section_id
-            items.append(_normalize_history_affected_section(affected))
-        if not items:
+            current_items.append(_normalize_history_affected_section(affected))
+        if not current_items:
             warnings.append("The selected action does not contain enough section snapshots to compare against the current draft.")
         return {
             "run_id": run_id,
             "from_action_id": to_entry.get("action_id"),
             "to_action_id": None,
-            "ready": bool(items),
+            "ready": bool(current_items),
             "mode": "action_vs_current_draft",
-            "items": items,
+            "items": current_items,
             "warnings": warnings,
         }
 

@@ -19,7 +19,7 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Callable
+from typing import Any, BinaryIO, Callable, Protocol
 
 from app.domain.path_safety import is_reparse_point
 from app.repositories.file_locks import FileLockError, FileLockTimeout, file_lock
@@ -450,7 +450,11 @@ def _raise_mutation_blocked(exc: JsonlIntegrityError) -> None:
     ) from exc
 
 
-def _write_all(handle: BinaryIO, payload: bytes) -> None:
+class _BinaryWriter(Protocol):
+    def write(self, data: memoryview, /) -> int | None: ...
+
+
+def _write_all(handle: _BinaryWriter, payload: bytes) -> None:
     view = memoryview(payload)
     while view:
         written = handle.write(view)

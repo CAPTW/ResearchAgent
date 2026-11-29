@@ -212,9 +212,12 @@ def _validate_proposal(proposal: dict[str, Any], report: dict[str, Any]) -> dict
         _add_reason(report, "registry_write_proposal_not_verified")
         proposed_registry = None
 
-    admission_report = proposal.get("admission_report") if isinstance(proposal.get("admission_report"), dict) else {}
-    generator_report = proposal.get("generator_report") if isinstance(proposal.get("generator_report"), dict) else {}
-    registry_check_report = proposal.get("registry_check_report") if isinstance(proposal.get("registry_check_report"), dict) else {}
+    admission_report = proposal.get("admission_report")
+    admission_report = admission_report if isinstance(admission_report, dict) else {}
+    generator_report = proposal.get("generator_report")
+    generator_report = generator_report if isinstance(generator_report, dict) else {}
+    registry_check_report = proposal.get("registry_check_report")
+    registry_check_report = registry_check_report if isinstance(registry_check_report, dict) else {}
     if admission_report.get("status") != "admitted":
         _add_reason(report, "registry_write_proposal_not_verified")
     if generator_report.get("status") != "registry_generate_dry_run_planned":
@@ -247,11 +250,13 @@ def _validate_proposal(proposal: dict[str, Any], report: dict[str, Any]) -> dict
 def _infer_topic_id(proposal: dict[str, Any], fallback: str | None) -> str | None:
     if fallback:
         return fallback
-    proposed_registry = proposal.get("proposed_registry") if isinstance(proposal.get("proposed_registry"), dict) else {}
+    proposed_registry = proposal.get("proposed_registry")
+    proposed_registry = proposed_registry if isinstance(proposed_registry, dict) else {}
     topic_id = str(proposed_registry.get("topic_id") or "").strip()
     if topic_id:
         return topic_id
-    admission_report = proposal.get("admission_report") if isinstance(proposal.get("admission_report"), dict) else {}
+    admission_report = proposal.get("admission_report")
+    admission_report = admission_report if isinstance(admission_report, dict) else {}
     return str(admission_report.get("topic_id") or "").strip() or None
 
 

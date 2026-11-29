@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, NoReturn, cast
 
 from tests.source_tree_context import SourceTreeContext
+from tools.recovered_source_baseline import verify_recovered_baseline
 
 FIXTURE = Path(__file__).parent / "fixtures" / "history_contracts" / "history_contracts.json"
 EXPECTED_ENTRIES_SHA256 = "f9480cdffae58c58fc9363b7f56816402b58f871eb2e15722ca5d12409a05c9f"
@@ -263,7 +264,7 @@ def _commit_mode(repo: str, commit: str) -> str:
     stderr = available.stderr.replace(b"\r\n", b"\n")
     if available.returncode != 128 or stderr != expected:
         _fail(f"unexpected commit-availability failure for {commit}: {stderr!r}")
-    if shallow != b"true":
+    if shallow != b"true" and not verify_recovered_baseline(Path(repo)):
         _fail(f"historical commit is absent from a non-shallow repository: {commit}")
     return "fixture"
 
@@ -354,8 +355,9 @@ def source_entry(context: SourceTreeContext, commit: str, path: str) -> dict[str
     """Use finite frozen provenance only across an explicitly verified public boundary.
 
     This does not change `_entry`/`_commit_mode`: an arbitrary non-shallow checkout
-    with missing ancestors still fails. Canonical and shallow development trees
-    retain their existing live/fixture verification. Public trees have already
+    with missing ancestors still fails. The approved restart additionally proves
+    its exact root and preserved bytes before accessing these same frozen pins.
+    Canonical and shallow development trees retain live/fixture verification. Public trees have already
     proved complete shipping documents, excluded-file absence and no private
     anchor; they never fetch or import the private history to run these checks.
     """

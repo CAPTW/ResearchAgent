@@ -377,7 +377,7 @@ describe("M2 paper bank workspace", () => {
     vi.mocked(getReviewInputs).mockResolvedValue({ topicId: "topic-a", paperVersionId: "version-a-v2", page: 1, pageSize: 10, hasMore: false, items: [receipt] } as never);
     vi.mocked(getReviewInput).mockResolvedValue(receipt as never);
     const { props, rerender } = renderView({ onFreezeSelection: freeze, openPaperVersionId: "version-a-v2" });
-    fireEvent.click(screen.getByText("검토 입력·결과 이력"));
+    fireEvent.click(await screen.findByText("검토 입력·결과 이력"));
     fireEvent.click(await screen.findByRole("button", { name: /입력·결과 열기/ }));
     fireEvent.click(await screen.findByRole("button", { name: "보고서 입력에 이 기록 선택" }));
     expect(screen.getByText("1 선택됨")).toBeTruthy();
@@ -397,7 +397,7 @@ describe("M2 paper bank workspace", () => {
     expect(freeze.mock.calls[2][0]).toEqual([{ paper_version_id: "version-a-v2", metadata_digest: "a".repeat(64) }]);
     expect(freeze.mock.calls[2][1]).not.toBe(freeze.mock.calls[0][1]);
     await screen.findByText("synthesis_review_input_not_found");
-    fireEvent.click(screen.getByText("검토 입력·결과 이력"));
+    fireEvent.click(await screen.findByText("검토 입력·결과 이력"));
     fireEvent.click(await screen.findByRole("button", { name: /입력·결과 열기/ }));
     fireEvent.click(await screen.findByRole("button", { name: "보고서 입력에 이 기록 선택" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Canonical Systems Paper 선택" }));

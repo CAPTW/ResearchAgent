@@ -11,7 +11,17 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal, TypeAlias, TypedDict
+
+ForeignKeyRow: TypeAlias = sqlite3.Row | tuple[
+    int, int, str, str | None, str | None, str, str, str
+]
+IsolationLevel: TypeAlias = Literal["", "DEFERRED", "EXCLUSIVE", "IMMEDIATE"] | None
+
+
+class _TransactionOptions(TypedDict, total=False):
+    isolation_level: Literal["DEFERRED", "EXCLUSIVE", "IMMEDIATE"] | None
+
 
 STORE_METADATA: Final = "metadata"
 STORE_SCHEDULER: Final = "scheduler"
@@ -66,9 +76,9 @@ class SqliteConnectionPolicyInvalid(SqliteIntegrityError):
 class ManagedSqliteConnection(sqlite3.Connection):
     """A sqlite3 connection whose context manager also closes the handle."""
 
-    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+    def __exit__(self, exc_type, exc_value, traceback) -> Literal[False]:
         try:
-            return bool(super().__exit__(exc_type, exc_value, traceback))
+            return super().__exit__(exc_type, exc_value, traceback)
         finally:
             self.close()
 
@@ -288,17 +298,22 @@ def open_sqlite_read_write(
     *,
     store: str,
     timeout_seconds: float,
-    isolation_level: str | None = "",
+    isolation_level: IsolationLevel = "",
 ) -> ManagedSqliteConnection:
     """Open a write-capable connection with verified FK enforcement."""
     resolved_store = _validate_store(store)
     connection: ManagedSqliteConnection | None = None
     try:
+        # Omit the empty-string default: the locked stub accepts it only as
+        # SQLite's implicit default. Other modes retain their exact value.
+        transaction_options: _TransactionOptions = {}
+        if isolation_level != "":
+            transaction_options["isolation_level"] = isolation_level
         connection = sqlite3.connect(
             str(path),
             timeout=float(timeout_seconds),
-            isolation_level=isolation_level,
             factory=ManagedSqliteConnection,
+            **transaction_options,
         )
         connection.row_factory = sqlite3.Row
         configure_sqlite_read_write(
@@ -370,7 +385,7 @@ def _observed_foreign_keys(
         rows = connection.execute(
             f"PRAGMA foreign_key_list({_quoted_identifier(table)})"
         ).fetchall()
-        grouped: dict[int, list[sqlite3.Row | tuple[object, ...]]] = {}
+        grouped: dict[int, list[ForeignKeyRow]] = {}
         for row in rows:
             grouped.setdefault(int(row[0]), []).append(row)
         for group in grouped.values():

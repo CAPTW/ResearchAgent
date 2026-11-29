@@ -17,6 +17,9 @@ from tests import test_journal_codex_preview as prior
 seeded = prior.seeded
 workspace = prior.workspace
 configured = prior.configured
+# Pytest does not import a module's autouse fixtures with its ordinary fixtures.
+# Keep the same whole-store no-write boundary for this composed preview suite.
+_quiescent_preview_store = prior._quiescent_preview_store
 
 
 def compose(configured, *, report=None):
@@ -26,6 +29,14 @@ def compose(configured, *, report=None):
                                                compatibility_report_path=report)
     app.state.journal_codex_preview = preview
     return runtime, preview
+
+
+def test_composed_preview_fixture_has_no_independent_scheduler_writer(configured):
+    app, *_ = configured
+    worker = app.state.topic_schedule_worker
+    assert not worker.enabled and worker._thread is None
+    before = prior.stored_state()
+    assert prior.stored_state() == before
 
 
 def test_composed_preview_matches_v2_adapter_without_environment_or_execution(configured, monkeypatch):

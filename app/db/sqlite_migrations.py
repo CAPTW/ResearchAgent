@@ -14,11 +14,12 @@ import os
 import re
 import sqlite3
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
-from typing import Final
+from typing import Final, NotRequired, TypedDict
 
 from app.db.bootstrap import SCHEDULER_SCHEMA_SQL
 from app.db.sqlite_integrity import (
@@ -34,6 +35,7 @@ from app.db.sqlite_integrity import (
     STORE_SCHEDULER,
     SUPPORTED_STORES,
     ForeignKeyInventory,
+    ForeignKeyRow,
     RequiredForeignKey,
     SqliteIntegrityError,
     SqliteSchemaMismatch,
@@ -459,6 +461,46 @@ RELATION_PARENT_TABLE_MISSING: Final = "skipped_parent_table_missing"
 RELATION_PARENT_COLUMN_MISSING: Final = "skipped_parent_column_missing"
 
 
+class MigrationPlanInputs(TypedDict):
+    """Complete pre-digest plan fields shared by the two planning paths."""
+
+    store: str
+    migration_id: str
+    status: str
+    current_declared_fk_count: int
+    target_fk_count: int
+    missing_relationships: tuple[str, ...]
+    conflicting_relationship_count: int
+    unexpected_relationship_count: int
+    schema_fingerprint: str | None
+    source_fingerprint: str | None
+    source_size: int | None
+    sidecars_present: tuple[str, ...]
+    source_observation_status: str
+    snapshot_strategy: str | None
+    relation_audits: tuple[RelationAudit, ...]
+    orphan_counts: tuple[tuple[str, int], ...]
+    total_orphan_count: int
+    quick_check_ok: bool
+    foreign_key_violation_count: int
+    migration_required: bool
+    schema_compatible: bool
+    eligible: bool
+    backup_required: bool
+    query_only_enabled: bool
+    foreign_keys_enabled: bool
+    issue_codes: tuple[str, ...]
+    schema_classification: str
+    structural_schema_fingerprint: str | None
+    expected_schema_fingerprint: str | None
+    current_table_count: int
+    expected_table_count: int
+    missing_additive_objects: tuple[str, ...]
+    queue_rebuild_required: bool
+    conflicting_object_count: int
+    unexpected_object_count: int
+
+
 @dataclass(frozen=True)
 class MigrationPlan:
     store: str
@@ -703,9 +745,19 @@ def _default_descriptor(value: object) -> dict[str, object]:
     return {"kind": kind, "signature": _text_sha256(normalized)}
 
 
+class SchedulerSchemaDescriptor(TypedDict):
+    schema_markers: dict[str, int]
+    tables: dict[str, dict[str, object]]
+    indexes: dict[str, dict[str, object]]
+    triggers: list[dict[str, str]]
+    views: list[dict[str, str]]
+    required_objects: NotRequired[dict[str, list[str]]]
+    schema_fingerprint: NotRequired[str]
+
+
 def _scheduler_schema_descriptor(
     connection: sqlite3.Connection,
-) -> dict[str, object]:
+) -> SchedulerSchemaDescriptor:
     markers = {
         "user_version": int(
             connection.execute("PRAGMA user_version").fetchone()[0]
@@ -743,7 +795,7 @@ def _scheduler_schema_descriptor(
 
         grouped_foreign_keys: dict[
             int,
-            list[sqlite3.Row | tuple[object, ...]],
+            list[ForeignKeyRow],
         ] = {}
         for row in connection.execute(
             f"PRAGMA foreign_key_list({_quote(table)})"
@@ -833,7 +885,7 @@ def _scheduler_schema_descriptor(
             "WHERE type = 'view' ORDER BY name"
         ).fetchall()
     ]
-    descriptor: dict[str, object] = {
+    descriptor: SchedulerSchemaDescriptor = {
         "schema_markers": markers,
         "tables": tables,
         "indexes": dict(sorted(global_indexes.items())),
@@ -857,7 +909,7 @@ def _scheduler_schema_descriptor(
 
 
 @lru_cache(maxsize=1)
-def _expected_scheduler_schema_descriptor() -> dict[str, object]:
+def _expected_scheduler_schema_descriptor() -> SchedulerSchemaDescriptor:
     connection = open_sqlite_read_write(
         Path(":memory:"),
         store=STORE_SCHEDULER,
@@ -871,7 +923,7 @@ def _expected_scheduler_schema_descriptor() -> dict[str, object]:
 
 
 def _table_semantics(
-    descriptor: dict[str, object],
+    descriptor: Mapping[str, object],
     table: str,
     *,
     foreign_keys: object | None = None,
@@ -1141,7 +1193,7 @@ def _required_relationship_contract(store: str) -> tuple[dict[str, object], ...]
     )
 
 
-def _plan_digest_fields(payload: dict[str, object]) -> dict[str, object]:
+def _plan_digest_fields(payload: MigrationPlanInputs) -> dict[str, object]:
     """Return only stable migration semantics, never audit observations."""
 
     stable_keys = (
@@ -1164,9 +1216,10 @@ def _plan_digest_fields(payload: dict[str, object]) -> dict[str, object]:
         "schema_compatible",
         "backup_required",
     )
-    relation_audits = payload.get("relation_audits", ())
+    values: Mapping[str, object] = payload
+    relation_audits = payload["relation_audits"]
     fields = {
-        **{key: payload[key] for key in stable_keys},
+        **{key: values[key] for key in stable_keys},
         "relation_audit_coverage": [
             item.to_payload()
             for item in relation_audits
@@ -1188,12 +1241,12 @@ def _plan_digest_fields(payload: dict[str, object]) -> dict[str, object]:
             "conflicting_object_count",
             "unexpected_object_count",
         ):
-            fields[key] = payload[key]
+            fields[key] = values[key]
     return fields
 
 
 def _with_plan_digest(
-    payload: dict[str, object],
+    payload: MigrationPlanInputs,
     *,
     include_digest: bool = True,
 ) -> MigrationPlan:
@@ -2113,7 +2166,7 @@ def apply_sqlite_foreign_key_migration(
             rebuilt_table_count=0,
             backup_id=None,
             backup_sha256=None,
-            plan_digest=initial.plan_digest,
+            plan_digest=expected_plan_digest,
             declared_fk_count=initial.current_declared_fk_count,
             foreign_key_violation_count=initial.foreign_key_violation_count,
             quick_check_ok=initial.quick_check_ok,
@@ -2148,7 +2201,7 @@ def apply_sqlite_foreign_key_migration(
                     rebuilt_table_count=0,
                     backup_id=None,
                     backup_sha256=None,
-                    plan_digest=locked_plan.plan_digest,
+                    plan_digest=expected_plan_digest,
                     declared_fk_count=locked_plan.current_declared_fk_count,
                     foreign_key_violation_count=locked_plan.foreign_key_violation_count,
                     quick_check_ok=locked_plan.quick_check_ok,
@@ -2409,7 +2462,7 @@ def apply_sqlite_foreign_key_migration(
         path=path,
         timeout_seconds=timeout_seconds,
     )
-    if final_plan.status != STATUS_READY:
+    if final_plan.status != STATUS_READY or final_plan.plan_digest is None:
         raise SqliteForeignKeyVerificationFailed(resolved_store)
     return MigrationApplyResult(
         store=resolved_store,

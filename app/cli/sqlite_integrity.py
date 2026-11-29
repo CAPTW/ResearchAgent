@@ -80,14 +80,14 @@ def main(argv: list[str] | None = None) -> int:
             )
             _emit({"operation": "apply", **result.to_payload()})
         elif args.audit:
-            result = audit_sqlite_integrity(store=args.store, path=target)
-            _emit({"operation": "audit", **result.to_payload()})
+            audit_result = audit_sqlite_integrity(store=args.store, path=target)
+            _emit({"operation": "audit", **audit_result.to_payload()})
         else:
-            result = plan_sqlite_foreign_key_migration(
+            plan_result = plan_sqlite_foreign_key_migration(
                 store=args.store,
                 path=target,
             )
-            _emit({"operation": "plan", **result.to_payload()})
+            _emit({"operation": "plan", **plan_result.to_payload()})
     except SqliteIntegrityError as exc:
         payload: dict[str, object] = {
             "status": "blocked",

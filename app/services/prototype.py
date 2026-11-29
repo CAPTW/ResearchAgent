@@ -324,7 +324,8 @@ def start_prototype_run(
 
 def _materialize_workbench_review(run_id: str, review: dict[str, Any], theme: str) -> None:
     paths = build_run_paths(run_id)
-    spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+    spans = review.get("evidence_spans")
+    spans = spans if isinstance(spans, list) else []
     evidence = [
         {
             "page": span.get("page_number"),
@@ -397,10 +398,12 @@ def finalize_prototype_outputs(run_id: str) -> dict[str, Any]:
 
     require_prototype_mode()
     run = load_run_record(run_id)
-    prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
+    prototype = run.get("prototype")
+    prototype = prototype if isinstance(prototype, dict) else {}
     if prototype.get("schema_version") != PROTOTYPE_SCHEMA:
         raise PrototypeModeError("prototype_run_tag_missing")
-    profile = run.get("profile") if isinstance(run.get("profile"), dict) else {}
+    profile = run.get("profile")
+    profile = profile if isinstance(profile, dict) else {}
     topic_id = str(run.get("topic_profile_id") or "").strip()
     if not topic_id:
         raise PrototypeModeError("prototype_topic_profile_missing")
@@ -533,8 +536,10 @@ def finalize_prototype_outputs(run_id: str) -> dict[str, Any]:
 
 
 def prototype_run_summary(run: dict[str, Any]) -> dict[str, Any]:
-    prototype = run.get("prototype") if isinstance(run.get("prototype"), dict) else {}
-    provider = prototype.get("provider") if isinstance(prototype.get("provider"), dict) else {}
+    prototype = run.get("prototype")
+    prototype = prototype if isinstance(prototype, dict) else {}
+    provider = prototype.get("provider")
+    provider = provider if isinstance(provider, dict) else {}
     return {
         "run_id": str(run.get("run_id") or ""),
         "topic_profile_id": run.get("topic_profile_id"),

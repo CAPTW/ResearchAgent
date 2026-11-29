@@ -9,6 +9,8 @@ from typing import Any, Mapping
 from app.db import bootstrap
 from app.repositories import ai_review_drafts, paper_reviews
 from app.schemas.recommendations import (
+    ConfidenceLabel,
+    SourceBasis,
     NewTopicCandidate,
     RecommendationEvidenceRef,
     RecommendationFollowupExecutionActionItem,
@@ -212,7 +214,8 @@ def _review_text(review: dict[str, Any], ai_draft: dict[str, Any] | None = None)
         " ".join(str(value) for value in review.get("limitations") or []),
     ]
     if ai_draft:
-        draft = ai_draft.get("draft") if isinstance(ai_draft.get("draft"), dict) else {}
+        draft = ai_draft.get("draft")
+        draft = draft if isinstance(draft, dict) else {}
         pieces.extend(
             [
                 str(draft.get("contribution_summary") or ""),
@@ -280,7 +283,8 @@ def _is_synthetic_ai_draft(ai_draft: dict[str, Any] | None) -> bool:
 
 
 def _first_span(review: dict[str, Any]) -> dict[str, Any] | None:
-    spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+    spans = review.get("evidence_spans")
+    spans = spans if isinstance(spans, list) else []
     for span in spans:
         if isinstance(span, dict) and str(span.get("text") or "").strip():
             return span
@@ -302,7 +306,8 @@ def _evidence_ref(review: dict[str, Any], ai_draft: dict[str, Any] | None, *, in
     status = str(review.get("full_text_status") or "unavailable")
     source_hash = str(review.get("source_text_sha256") or "").strip() or None
     if ai_draft:
-        draft = ai_draft.get("draft") if isinstance(ai_draft.get("draft"), dict) else {}
+        draft = ai_draft.get("draft")
+        draft = draft if isinstance(draft, dict) else {}
         cited_ids = [str(value) for value in draft.get("cited_evidence_span_ids") or [] if str(value).strip()]
         return RecommendationEvidenceRef(
             paper_id=paper_id,
@@ -365,7 +370,7 @@ def _confidence(
     refs: list[RecommendationEvidenceRef],
     supporting_count: int,
     coverage_warning: str | None,
-) -> tuple[str, float]:
+) -> tuple[ConfidenceLabel, float]:
     strong_levels = {"full_text_reviewed", "deterministic_full_text", "accepted_ai_grounded", "accepted_ai_grounded_synthetic"}
     strong_count = sum(1 for ref in refs if ref.review_level in strong_levels)
     ai_count = sum(1 for ref in refs if ref.review_level == "accepted_ai_grounded")
@@ -386,7 +391,7 @@ def _confidence(
     return "low", min(score, 0.44)
 
 
-def _source_basis(refs: list[RecommendationEvidenceRef]) -> str:
+def _source_basis(refs: list[RecommendationEvidenceRef]) -> SourceBasis:
     levels = {ref.review_level for ref in refs}
     if "accepted_ai_grounded" in levels and len(levels) == 1:
         return "accepted_ai_grounded"
@@ -414,7 +419,8 @@ def _topic_relevant_denominator(topic_profile: dict[str, Any], fallback: int, *,
 
 
 def _summary(topic_id: str, gaps: list[ResearchGapCandidate], topics: list[NewTopicCandidate], refs: list[RecommendationEvidenceRef], *, full_text_reviewed_count: int, topic_relevant_unique_count: int, ai_grounded_count: int, exported_count: int = 0) -> dict[str, Any]:
-    confidence_counts = Counter([candidate.confidence for candidate in [*gaps, *topics]])
+    candidates: list[ResearchGapCandidate | NewTopicCandidate] = [*gaps, *topics]
+    confidence_counts = Counter([candidate.confidence for candidate in candidates])
     unique_refs = {
         (ref.paper_id, ref.review_level, ref.source_text_sha256 or "", ref.evidence_span_id or ""): ref
         for ref in refs
@@ -438,7 +444,7 @@ def _summary(topic_id: str, gaps: list[ResearchGapCandidate], topics: list[NewTo
         accepted_ai_grounded_evidence_count=sum(1 for ref in evidence_refs if ref.review_level == "accepted_ai_grounded"),
         accepted_ai_grounded_synthetic_evidence_count=sum(1 for ref in evidence_refs if ref.review_level == "accepted_ai_grounded_synthetic"),
         abstract_only_evidence_count=sum(1 for ref in evidence_refs if ref.review_level == "abstract_only"),
-        coverage_warning_count=sum(1 for candidate in [*gaps, *topics] if candidate.coverage_warning),
+        coverage_warning_count=sum(1 for candidate in candidates if candidate.coverage_warning),
         full_text_reviewed_count=full_text_reviewed_count,
         topic_relevant_unique_count=topic_relevant_unique_count,
         ai_grounded_accepted_count=ai_grounded_count,
@@ -488,7 +494,8 @@ def audit_recommendation_quality(payload: dict[str, Any]) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     confidence_counts: Counter[str] = Counter()
     for recommendation_id, recommendation_type, candidate in _recommendation_items(payload):
-        refs = candidate.get("supporting_evidence_refs") if isinstance(candidate.get("supporting_evidence_refs"), list) else []
+        refs = candidate.get("supporting_evidence_refs")
+        refs = refs if isinstance(refs, list) else []
         supporting_ids = {str(value) for value in candidate.get("supporting_paper_ids") or [] if str(value).strip()}
         for ref in refs:
             if isinstance(ref, dict) and str(ref.get("paper_id") or "").strip():
@@ -670,7 +677,8 @@ def _h006_text(candidate: Mapping[str, Any]) -> str:
         value = candidate.get(key)
         if isinstance(value, list):
             pieces.extend(str(item) for item in value)
-    refs = candidate.get("supporting_evidence_refs") if isinstance(candidate.get("supporting_evidence_refs"), list) else []
+    refs = candidate.get("supporting_evidence_refs")
+    refs = refs if isinstance(refs, list) else []
     for ref in refs:
         if isinstance(ref, Mapping):
             pieces.append(str(ref.get("quoted_or_summarized_basis") or ""))
@@ -739,7 +747,8 @@ def _h006_known_review_has_trace(review: Mapping[str, Any]) -> bool:
     status = str(review.get("full_text_status") or "")
     if status != "reviewed":
         return True
-    spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+    spans = review.get("evidence_spans")
+    spans = spans if isinstance(spans, list) else []
     return bool(str(review.get("source_text_sha256") or "").strip() and spans)
 
 
@@ -769,7 +778,8 @@ def _h006_has_caution(candidate: Mapping[str, Any]) -> bool:
 
 
 def _h006_coverage_needs_disclosure(payload: Mapping[str, Any]) -> bool:
-    summary = payload.get("summary") if isinstance(payload.get("summary"), Mapping) else {}
+    summary = payload.get("summary")
+    summary = summary if isinstance(summary, Mapping) else {}
     try:
         reviewed = int(summary.get("full_text_reviewed_count") or 0)
         denominator = int(summary.get("topic_relevant_unique_count") or 0)
@@ -1076,7 +1086,8 @@ def _candidate_rows_for_topic(topic_id: str) -> list[dict[str, Any]]:
         consolidated = paper_review.consolidate_topic_paper_candidates(topic_id, limit=1000)
     except Exception:
         return []
-    rows = consolidated.get("candidates") if isinstance(consolidated.get("candidates"), list) else []
+    rows = consolidated.get("candidates")
+    rows = rows if isinstance(rows, list) else []
     return [row for row in rows if isinstance(row, dict)]
 
 
@@ -1209,7 +1220,7 @@ def plan_recommendation_followup(
             acquisition_priority=int(limited[0]["acquisition_priority"]) if limited else None,
             expected_confidence_impact=_best_impact([item["expected_confidence_impact"] for item in limited]),  # type: ignore[arg-type]
             blocked_reason=", ".join(blocked) if blocked else None,
-            candidates=limited,
+            candidates=[RecommendationFollowupCandidate.model_validate(item) for item in limited],
         ).model_dump()
         plans.append(plan)
 
@@ -1462,8 +1473,23 @@ def _audit_item_map(audit: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def _acquisition_count(result: Mapping[str, object], key: str) -> int:
+    value = result.get(key) or 0
+    if not isinstance(value, (int, float, str)):
+        raise TypeError(f"PDF acquisition {key} must be numeric")
+    return int(value)
+
+
+def _acquisition_items(result: Mapping[str, object], key: str) -> list[dict[str, object]]:
+    value = result.get(key) or []
+    if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
+        raise TypeError(f"PDF acquisition {key} must be a list of objects")
+    return [item for item in value if isinstance(item, dict)]
+
+
 def _confidence_distribution(audit: dict[str, Any]) -> dict[str, int]:
-    summary = audit.get("summary") if isinstance(audit.get("summary"), dict) else {}
+    summary = audit.get("summary")
+    summary = summary if isinstance(summary, dict) else {}
     return {
         "low": int(summary.get("low_confidence_count") or 0),
         "medium": int(summary.get("medium_confidence_count") or 0),
@@ -1474,8 +1500,10 @@ def _confidence_distribution(audit: dict[str, Any]) -> dict[str, int]:
 def compare_recommendation_quality(before_payload: dict[str, Any], after_payload: dict[str, Any]) -> dict[str, Any]:
     before_audit = audit_recommendation_quality(before_payload)
     after_audit = audit_recommendation_quality(after_payload)
-    before_summary = before_payload.get("summary") if isinstance(before_payload.get("summary"), dict) else {}
-    after_summary = after_payload.get("summary") if isinstance(after_payload.get("summary"), dict) else {}
+    before_summary = before_payload.get("summary")
+    before_summary = before_summary if isinstance(before_summary, dict) else {}
+    after_summary = after_payload.get("summary")
+    after_summary = after_summary if isinstance(after_summary, dict) else {}
     before_items = _audit_item_map(before_audit)
     after_items = _audit_item_map(after_audit)
     improved: list[str] = []
@@ -1622,7 +1650,7 @@ def execute_recommendation_followup(
         if fetch_missing_pdf and not live_fetch_gate["live_fetch_allowed"]:
             pdf_result["mode"] = "live_fetch_blocked"
             pdf_result["status"] = "live_fetch_blocked"
-            pdf_result["live_fetch_blocked_count"] = int(pdf_result.get("planned_count") or 0)
+            pdf_result["live_fetch_blocked_count"] = _acquisition_count(pdf_result, "planned_count")
             pdf_result["note"] = (
                 "Live PDF fetch was blocked by bounded-fetch gates; recommendation follow-up stayed in plan-only mode."
             )
@@ -1632,7 +1660,7 @@ def execute_recommendation_followup(
         for action in execution["actions"]
         if str(action.get("normalized_paper_id") or "")
     }
-    for item in [*(pdf_result.get("items") or []), *(pdf_result.get("rejected") or [])]:
+    for item in [*_acquisition_items(pdf_result, "items"), *_acquisition_items(pdf_result, "rejected")]:
         normalized_id = str(item.get("normalized_paper_id") or "")
         action = action_by_normalized.get(normalized_id)
         if not action:
@@ -1640,7 +1668,8 @@ def execute_recommendation_followup(
         action["pdf_acquisition_status"] = item.get("status")
         action["pdf_acquisition_reason"] = item.get("reason")
         action["local_pdf_path"] = item.get("local_pdf_path")
-        extraction = item.get("extraction") if isinstance(item.get("extraction"), dict) else {}
+        extraction = item.get("extraction")
+        extraction = extraction if isinstance(extraction, dict) else {}
         if extraction:
             action["extraction_status"] = extraction.get("status")
             action["text_artifact_path"] = extraction.get("text_path")
@@ -1671,7 +1700,8 @@ def execute_recommendation_followup(
         if action:
             action["actual_full_text_status"] = status
             action["source_text_sha256"] = review.get("source_text_sha256") if status == "reviewed" else None
-            spans = review.get("evidence_spans") if isinstance(review.get("evidence_spans"), list) else []
+            spans = review.get("evidence_spans")
+            spans = spans if isinstance(spans, list) else []
             action["evidence_span_count"] = len(spans) if status == "reviewed" else 0
             if status == "reviewed" and "reviewed" not in action["reason_codes"]:
                 action["reason_codes"].append("reviewed")
@@ -1683,11 +1713,12 @@ def execute_recommendation_followup(
         limit=len(recommendation_payload.get("gap_candidates") or []) or 5,
         read_only=dry_run,
     )
-    audit_summary = pdf_result.get("audit_summary") if isinstance(pdf_result.get("audit_summary"), dict) else {}
+    audit_summary = pdf_result.get("audit_summary")
+    audit_summary = audit_summary if isinstance(audit_summary, dict) else {}
     execution["summary"].update(
         {
-            "downloaded_count": int(pdf_result.get("downloaded_count") or 0),
-            "extracted_count": int(pdf_result.get("extracted_count") or 0),
+            "downloaded_count": _acquisition_count(pdf_result, "downloaded_count"),
+            "extracted_count": _acquisition_count(pdf_result, "extracted_count"),
             "reviewed_from_followup_count": reviewed_from_followup_count,
             "rejected_count_by_reason": dict(audit_summary.get("rejected_by_reason") or {}),
             "failed_count_by_reason": dict(audit_summary.get("failed_by_reason") or {}),
@@ -1815,17 +1846,17 @@ def write_recommendation_outputs(
     written = _write_json(output_path, payload, dry_run=dry_run)
     audit_written = _write_json(
         audit_output_path,
-        payload.get("recommendation_audit") if isinstance(payload.get("recommendation_audit"), dict) else {},
+        value if isinstance(value := payload.get("recommendation_audit"), dict) else {},
         dry_run=dry_run or not include_audit,
     )
     followup_written = _write_json(
         followup_output_path,
-        payload.get("recommendation_followup") if isinstance(payload.get("recommendation_followup"), dict) else {},
+        value if isinstance(value := payload.get("recommendation_followup"), dict) else {},
         dry_run=dry_run or not include_followup,
     )
     followup_execution_written = _write_json(
         followup_execution_output_path,
-        payload.get("recommendation_followup_execution") if isinstance(payload.get("recommendation_followup_execution"), dict) else {},
+        value if isinstance(value := payload.get("recommendation_followup_execution"), dict) else {},
         dry_run=dry_run or not include_followup_execution,
     )
     payload["written"] = written

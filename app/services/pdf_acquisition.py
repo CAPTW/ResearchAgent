@@ -784,8 +784,10 @@ def extract_pdf_to_text_artifacts(
 
 
 def _candidate_value(candidate: dict[str, Any], *keys: str) -> str:
-    item = candidate.get("_item") if isinstance(candidate.get("_item"), dict) else {}
-    run = candidate.get("_run") if isinstance(candidate.get("_run"), dict) else {}
+    item = candidate.get("_item")
+    item = item if isinstance(item, dict) else {}
+    run = candidate.get("_run")
+    run = run if isinstance(run, dict) else {}
     for key in keys:
         for source in (candidate, item, run):
             value = source.get(key) if isinstance(source, dict) else None
@@ -972,7 +974,7 @@ def acquire_candidate_pdfs(
                 count_reason(rejected_by_reason, "pdf_hash_mismatch")
                 continue
             skipped_existing_artifact_count += 1
-            existing_item = {
+            existing_item: dict[str, object] = {
                 "paper_id": paper_id,
                 "normalized_paper_id": str(candidate.get("normalized_paper_id") or ""),
                 "title": str(candidate.get("title") or "").strip(),

@@ -77,8 +77,10 @@ def _version_title(run_id: str, version_number: int, source: str) -> str:
 
 
 def _source_providers(run: dict[str, Any]) -> list[str]:
-    request = run.get("request") if isinstance(run.get("request"), dict) else {}
-    source_settings = request.get("source_settings") if isinstance(request.get("source_settings"), dict) else {}
+    request = run.get("request")
+    request = request if isinstance(request, dict) else {}
+    source_settings = request.get("source_settings")
+    source_settings = source_settings if isinstance(source_settings, dict) else {}
     enabled = source_settings.get("enabledProviders")
     if isinstance(enabled, list):
         providers = [str(provider).strip() for provider in enabled if str(provider).strip()]
@@ -89,8 +91,10 @@ def _source_providers(run: dict[str, Any]) -> list[str]:
     if fallback:
         return [fallback]
 
-    profile = run.get("profile") if isinstance(run.get("profile"), dict) else {}
-    sources = profile.get("sources") if isinstance(profile.get("sources"), dict) else {}
+    profile = run.get("profile")
+    profile = profile if isinstance(profile, dict) else {}
+    sources = profile.get("sources")
+    sources = sources if isinstance(sources, dict) else {}
     return [str(provider).strip() for provider in sources.keys() if str(provider).strip()]
 
 
@@ -103,13 +107,16 @@ def _version_metadata(
     snapshot_path: str,
 ) -> dict[str, Any]:
     run = load_run_record(run_id)
-    artifacts = run.get("artifacts") if isinstance(run.get("artifacts"), dict) else {}
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    artifacts = run.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     outline_path = str(artifacts.get("outline_json") or build_run_paths(run_id).reports_dir / reporting.OUTLINE_FILENAME)
     preview_path = str(artifacts.get("preview_markdown") or build_run_paths(run_id).reports_dir / reporting.PREVIEW_FILENAME)
     outline_hash = reporting.compute_outline_draft_hash(run_id=run_id) if Path(outline_path).exists() else None
     providers = _source_providers(run)
-    workspace = run.get("workspace") if isinstance(run.get("workspace"), dict) else {}
+    workspace = run.get("workspace")
+    workspace = workspace if isinstance(workspace, dict) else {}
     topic_id = workspace.get("topic_id") or run.get("topic_profile_id")
     return {
         "report_id": run_id,
@@ -220,6 +227,12 @@ def _record_completed_report_version(
     write_text(snapshot_path, resolved_content)
 
     now = iso_now_utc()
+    provenance: dict[str, object] = {
+            "source_run_id": run_id,
+            "source_export_id": source_export_id,
+            "source_artifact_path": source_artifact_path,
+            "created_from": source,
+        }
     record = {
         "version_id": f"{run_id}-report-v{version_number:04d}-{content_hash}",
         "version_number": version_number,
@@ -235,12 +248,7 @@ def _record_completed_report_version(
         "byte_size": len(resolved_content.encode("utf-8")),
         "status": "completed",
         "immutable": True,
-        "provenance": {
-            "source_run_id": run_id,
-            "source_export_id": source_export_id,
-            "source_artifact_path": source_artifact_path,
-            "created_from": source,
-        },
+        "provenance": provenance,
     }
     record.update(
         _version_metadata(
@@ -254,7 +262,7 @@ def _record_completed_report_version(
     if safe_generation_metadata:
         record.update(safe_generation_metadata)
         record["provenance"] = {
-            **record["provenance"],
+            **provenance,
             "generation_mode": safe_generation_metadata.get("generation_mode"),
             "provider_id": safe_generation_metadata.get("provider_id"),
             "execution_record_id": safe_generation_metadata.get("execution_record_id"),
@@ -582,7 +590,8 @@ def _section_diffs(from_sections: list[dict[str, Any]], to_sections: list[dict[s
 
 
 def _binary_artifacts_by_format(version: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    artifacts = version.get("artifacts") if isinstance(version.get("artifacts"), list) else []
+    artifacts = version.get("artifacts")
+    artifacts = artifacts if isinstance(artifacts, list) else []
     by_format: dict[str, dict[str, Any]] = {}
     for artifact in artifacts:
         if not isinstance(artifact, dict):

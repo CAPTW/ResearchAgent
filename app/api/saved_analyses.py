@@ -11,6 +11,7 @@ from app.auth.resource_access import ResourceAction, resource_actor_context, res
 from app.auth.security import require_product_user
 from app.db.sqlite_integrity import SqliteIntegrityError
 from app.domain import saved_analysis as domain
+from app.domain import common_analysis
 from app.domain import journal_review, saved_analysis_journal
 from app.repositories import saved_analyses as store
 from app.repositories import saved_analysis_journals as journals
@@ -73,6 +74,11 @@ async def save(topic_id: str, request: Request, user=Depends(require_product_use
 @router.get("/{analysis_id}")
 def detail(topic_id: str, analysis_id: str, user=Depends(require_product_user)):
     return _call(topic_id, user, lambda actor: store.detail(topic_id, analysis_id, actor))
+
+
+@router.get("/{analysis_id}/common")
+def common_detail(topic_id: str, analysis_id: str, user=Depends(require_product_user)):
+    return _call(topic_id, user, lambda actor: common_analysis.archive_view(store.detail(topic_id, analysis_id, actor)))
 
 
 @router.get('/sources/anthropic-trial')

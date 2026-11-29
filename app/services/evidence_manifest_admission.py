@@ -229,14 +229,16 @@ def _validate_hash_evidence(manifest: dict[str, Any], reasons: list[dict[str, An
         _add_reason(reasons, "missing_pdf_sha256")
     if not _valid_sha(manifest.get("source_text_sha256")):
         _add_reason(reasons, "missing_source_text_sha256")
-    review = manifest.get("review") if isinstance(manifest.get("review"), dict) else {}
+    review = manifest.get("review")
+    review = review if isinstance(review, dict) else {}
     if int(review.get("evidence_span_count") or 0) < 1:
         _add_reason(reasons, "missing_evidence_spans")
     if not str(manifest.get("artifact_ref") or "").strip():
         _add_reason(reasons, "missing_artifact_ref")
     elif not _safe_artifact_ref(manifest.get("artifact_ref")):
         _add_reason(reasons, "unsafe_artifact_ref")
-    extraction = manifest.get("extraction") if isinstance(manifest.get("extraction"), dict) else {}
+    extraction = manifest.get("extraction")
+    extraction = extraction if isinstance(extraction, dict) else {}
     page_count = _as_int(extraction.get("page_count"))
     extracted_chars = _as_int(extraction.get("extracted_chars"))
     if page_count is None or page_count <= 0 or extracted_chars is None or extracted_chars <= 0:
@@ -244,7 +246,8 @@ def _validate_hash_evidence(manifest: dict[str, Any], reasons: list[dict[str, An
 
 
 def _validate_acquisition(manifest: dict[str, Any], reasons: list[dict[str, Any]]) -> None:
-    acquisition = manifest.get("acquisition") if isinstance(manifest.get("acquisition"), dict) else {}
+    acquisition = manifest.get("acquisition")
+    acquisition = acquisition if isinstance(acquisition, dict) else {}
     if not acquisition or not str(acquisition.get("command_provenance") or "").strip() or not str(acquisition.get("allow_domain") or "").strip():
         _add_reason(reasons, "missing_bounded_provenance")
     if str(acquisition.get("allow_domain") or "").strip().lower() != ALLOW_DOMAIN:
@@ -263,7 +266,8 @@ def _validate_acquisition(manifest: dict[str, Any], reasons: list[dict[str, Any]
 
 
 def _validate_portability(manifest: dict[str, Any], reasons: list[dict[str, Any]]) -> None:
-    portability = manifest.get("portability") if isinstance(manifest.get("portability"), dict) else {}
+    portability = manifest.get("portability")
+    portability = portability if isinstance(portability, dict) else {}
     if portability.get("do_not_commit_pdf") is not True or portability.get("do_not_commit_full_text") is not True:
         _add_reason(reasons, "missing_bounded_provenance")
     if portability.get("replay_requires_bounded_network") is not True:

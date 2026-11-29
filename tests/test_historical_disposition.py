@@ -53,6 +53,7 @@ REVIEWED_PUBLIC_LINK_ADDITIONS = {
         "https://github.com/CAPTW/ResearchAgent/actions/runs/40675067225",
         "https://github.com/CAPTW/ResearchAgent/actions/runs/40678066664",
         "https://github.com/CAPTW/ResearchAgent/actions/runs/40682633800",
+        "https://github.com/CAPTW/ResearchAgent/actions/runs/40690975885",
         "https://github.com/actions/python-versions/releases/tag/3.12.12-18393146713",
     }),
 }
@@ -163,7 +164,8 @@ class TestDClassInternalHistorical:
         if source_context.is_public:
             source_context.assert_excluded(internal)
             return
-        assert all(p in present for p in internal), "an internal document left the repository"
+        preserved = policy.preserved_untracked if source_context.recovered_baseline else frozenset()
+        assert all(p in present or p in preserved for p in internal), "an internal document left the repository"
 
     def test_internal_blobs_match_the_retained_document_contract(self, policy, source_context) -> None:
         """Preserve old evidence and the separately pinned operational revision."""

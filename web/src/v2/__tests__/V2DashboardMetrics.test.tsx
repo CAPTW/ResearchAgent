@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ApiTopicDashboardResponse } from "../../lib/api";
 import { V2DashboardView } from "../views/V2DashboardView";
-import { V2Kpi } from "../V2Primitives";
+import { V2Kpi } from "../V2Kpi";
 
 // Icons are rendered by the real-browser test; they do not affect metric text.
 vi.mock("@phosphor-icons/react", () => {

@@ -129,8 +129,10 @@ def capture_smoke_result_record(
 
 def preview_smoke_replay(payload: dict[str, Any] | None) -> dict[str, Any]:
     request = dict(payload or {})
-    smoke_result = request.get("smokeResult") if isinstance(request.get("smokeResult"), dict) else {}
-    evidence_package = request.get("evidencePackage") if isinstance(request.get("evidencePackage"), dict) else {}
+    smoke_result = request.get("smokeResult")
+    smoke_result = smoke_result if isinstance(smoke_result, dict) else {}
+    evidence_package = request.get("evidencePackage")
+    evidence_package = evidence_package if isinstance(evidence_package, dict) else {}
     provider_id = str(smoke_result.get("providerId") or evidence_package.get("providerId") or "oauth-provider")
     evidence_replay = oauth_live_evidence.verify_live_pilot_evidence_package(evidence_package)
     smoke_scan = oauth_token_exchange.scan_oauth_live_pilot_leaks(smoke_result)
@@ -163,8 +165,10 @@ def preview_smoke_replay(payload: dict[str, Any] | None) -> dict[str, Any]:
 
 def preview_smoke_evidence_freeze(payload: dict[str, Any] | None) -> dict[str, Any]:
     request = dict(payload or {})
-    smoke_result = request.get("smokeResult") if isinstance(request.get("smokeResult"), dict) else {}
-    evidence_package = request.get("evidencePackage") if isinstance(request.get("evidencePackage"), dict) else {}
+    smoke_result = request.get("smokeResult")
+    smoke_result = smoke_result if isinstance(smoke_result, dict) else {}
+    evidence_package = request.get("evidencePackage")
+    evidence_package = evidence_package if isinstance(evidence_package, dict) else {}
     mocked_http_used = bool(request.get("mockedHttpUsed"))
     replay_summary = preview_smoke_replay(request)
     replay_status = str(replay_summary.get("verificationStatus") or "failed")
@@ -192,7 +196,7 @@ def preview_smoke_evidence_freeze(payload: dict[str, Any] | None) -> dict[str, A
         reason_codes.append("smoke_result_leak_detected")
     return OAuthSmokeEvidenceFreezeResponse.model_validate(
         {
-            "freezeId": _stable_id("oauth-smoke-freeze", record.get("providerId"), record.get("smokeResultId"), evidence_package.get("packageId")),
+            "freezeId": _stable_id("oauth-smoke-freeze", str(record.get("providerId") or "oauth-provider"), record.get("smokeResultId"), evidence_package.get("packageId")),
             "providerId": record.get("providerId") or "oauth-provider",
             "generatedAt": iso_now_utc(),
             "freezeStatus": status,

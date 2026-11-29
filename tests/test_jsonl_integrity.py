@@ -932,9 +932,21 @@ def test_tracked_jsonl_files_are_readable_by_the_strict_reader() -> None:
         # boundary; a damaged development checkout must retain its nonempty gate.
         from tests.source_tree_context import inspect_source_tree
 
-        assert inspect_source_tree(repo_root).is_public, (
-            "expected the development repository to track at least one .jsonl file"
-        )
+        context = inspect_source_tree(repo_root)
+        if context.recovered_baseline:
+            # The approved independent root preserves corpus files outside Git.
+            # inspect_source_tree verified this manifest and every preserved byte;
+            # retain the real JSONL integrity check without re-tracking the data.
+            from tools.recovered_source_baseline import MANIFEST_PATH
+
+            preserved = json.loads((repo_root / MANIFEST_PATH).read_text(encoding="utf-8"))
+            paths = [repo_root / name for name in preserved["preserved_untracked"]
+                     if name.endswith(".jsonl")]
+            assert paths, "recovered development source must preserve its JSONL inventory"
+        else:
+            assert context.is_public, (
+                "expected the development repository to track at least one .jsonl file"
+            )
 
     corrupt: list[str] = []
     for path in paths:

@@ -351,6 +351,7 @@
     "docs/roadmap/current-local-status.md": "INTERNAL_HISTORICAL",
     "docs/roadmap/m0-to-m5-native-research-workspace.md": "PUBLIC_REQUIRED",
     "docs/roadmap/model-connections.md": "INTERNAL_HISTORICAL",
+    "docs/roadmap/recovered-local-baseline.json": "INTERNAL_ARTIFACT",
     "docs/superpowers/plans/2026-05-07-dashboard-recovery.md": "INTERNAL_HISTORICAL",
     "experiments/20260215_2601-18372v1/README.md": "INTERNAL_HISTORICAL",
     "experiments/20260215_2601-18372v1/notes.md": "INTERNAL_HISTORICAL",
@@ -775,6 +776,7 @@
     "docs/roadmap/current-local-status.md": "internal_historical_final",
     "docs/roadmap/m0-to-m5-native-research-workspace.md": "public_required_final",
     "docs/roadmap/model-connections.md": "internal_historical_final",
+    "docs/roadmap/recovered-local-baseline.json": "internal_artifact_final",
     "docs/superpowers/plans/2026-05-07-dashboard-recovery.md": "internal_historical_final",
     "experiments/20260215_2601-18372v1/README.md": "internal_historical_final",
     "experiments/20260215_2601-18372v1/notes.md": "internal_historical_final",
@@ -1189,6 +1191,7 @@
     "docs/roadmap/current-local-status.md": "private_development_evidence_and_machine_paths_preserved_locally",
     "docs/roadmap/m0-to-m5-native-research-workspace.md": "approved_m0_m5_implementation_roadmap",
     "docs/roadmap/model-connections.md": "private_development_evidence_and_machine_paths_preserved_locally",
+    "docs/roadmap/recovered-local-baseline.json": "recovered_baseline_provenance",
     "docs/superpowers/plans/2026-05-07-dashboard-recovery.md": "not_required_by_public_workflow",
     "experiments/20260215_2601-18372v1/README.md": "not_required_by_public_workflow",
     "experiments/20260215_2601-18372v1/notes.md": "not_required_by_public_workflow",
@@ -1280,5 +1283,15 @@
     "ui_truth_inventory.md": "not_required_by_public_workflow"
   },
   "curated_public_allowlist": [],
-  "curated_public_cap": 12
+  "curated_public_cap": 12,
+  "preserved_untracked_documents": {
+    "data/papers/text/2601.07571v1.txt": {
+      "sha256": "5c8b012313e41eaaafddc18326448024db716a3e320ff8266cb0f177a99ce8a1",
+      "size": 41749
+    },
+    "data/papers/text/2602.01674v1.txt": {
+      "sha256": "e987fa12a026052a4e953f916f6f8b19c240d6d1546a18bd6c8ca1776ddfbcbf",
+      "size": 74940
+    }
+  }
 }

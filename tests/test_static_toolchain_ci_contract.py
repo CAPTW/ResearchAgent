@@ -108,11 +108,13 @@ class TestContributorContract:
 
     def test_the_current_classification_is_stated(self) -> None:
         assert "mypy_debt_baselined" in DOCS
-        for figure in ("559 errors", "20 notes", "579 diagnostics", "69 files"):
+        for figure in ("0 errors", "0 notes", "0 diagnostics", "0 files"):
             assert figure in DOCS
 
     def test_mypy_clean_is_disclaimed(self) -> None:
-        assert re.search(r"not\s+\*?\*?mypy-clean", DOCS, re.IGNORECASE)
+        # Keep the historical test ID while checking the now-clean scoped claim.
+        assert "configured mypy scope is clean" in DOCS
+        assert "not a repository-wide strict-typing claim" in DOCS
 
     def test_ruff_all_cleanliness_is_disclaimed(self) -> None:
         assert "not `ruff --select ALL`" in DOCS or "not Ruff `ALL` clean" in DOCS
@@ -462,10 +464,10 @@ class TestBuildAuthorityPreservesTheStaticContract:
 
         baseline = json.loads((REPO / "tools" / "mypy_baseline.json").read_text(encoding="utf-8"))
         assert baseline["classification"] == "mypy_debt_baselined"
-        assert (baseline["error_count"], baseline["note_count"]) == (559, 20)
-        assert (baseline["diagnostic_count"], baseline["affected_file_count"]) == (579, 69)
+        assert (baseline["error_count"], baseline["note_count"]) == (0, 0)
+        assert (baseline["diagnostic_count"], baseline["affected_file_count"]) == (0, 0)
         assert baseline["issues_sha256"] == (
-            "4385d8277fd1e8880e7f83e65d2e70947191f209e228867b4d26821c21b1f73e")
+            "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945")
         assert baseline["config_digest"] == (
             "cf7054b5eeb41acd50293b845d17eb68aab73820f4a4f7beb7da24bbfc9f01f5")
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from pathlib import Path
+from collections.abc import Iterable
+from typing import Literal
 
 from app.repositories.files import iso_now_utc, read_json, write_json, write_text
 from app.repositories.artifact_refs import normalize_payload_references, resolve_payload_references
@@ -108,6 +110,9 @@ def _provider_prompt(
     context: dict[str, object],
     domain_context: research_domain.ResearchDomainContext,
 ) -> str:
+    counts = run.get("counts") or {}
+    if not isinstance(counts, dict):
+        raise TypeError("Run counts must be an object")
     return json.dumps(
         {
             "topic": run.get("topic", ""),
@@ -120,7 +125,7 @@ def _provider_prompt(
                 "research_questions": list(domain_context.research_questions),
                 "source": domain_context.source.value,
             },
-            "triage_count": int((run.get("counts") or {}).get("triage_items", 0) or 0),
+            "triage_count": int(counts.get("triage_items", 0) or 0),
             "themes": context.get("themes", []),
             "papers": context.get("papers", []),
             "evidence": context.get("evidence", []),
@@ -148,8 +153,10 @@ def _fallback_sections(
         grouped_by_source[row.source_id].append(row)
     papers = context.get("papers", [])
     themes = context.get("themes", [])
+    if not isinstance(papers, Iterable) or not isinstance(themes, Iterable):
+        raise TypeError("Research context papers and themes must be iterable")
 
-    def claim_from_source(*, claim_id: str, claim_text: str, source_ids: list[str], importance: str = "medium") -> evidence.EvidenceBackedClaim:
+    def claim_from_source(*, claim_id: str, claim_text: str, source_ids: list[str], importance: Literal["high", "medium", "low"] = "medium") -> evidence.EvidenceBackedClaim:
         citations: list[evidence.ClaimCitation] = []
         for source_id in source_ids:
             for row in grouped_by_source.get(source_id, [])[:2]:
@@ -336,7 +343,10 @@ def _normalize_provider_sections(
     evidence_catalog = {row.evidence_id: row for row in evidence_rows}
     normalized_sections: list[evidence.ResearchPlanSection] = []
     seen_ids: set[str] = set()
-    for raw_section in provider_payload.get("sections") or []:
+    raw_sections = provider_payload.get("sections") or []
+    if not isinstance(raw_sections, Iterable):
+        raise TypeError("Provider sections must be iterable")
+    for raw_section in raw_sections:
         if not isinstance(raw_section, dict):
             continue
         section_id = str(raw_section.get("section_id", "")).strip()
@@ -357,13 +367,13 @@ def _normalize_provider_sections(
                     "proposal; this run did not execute, measure, complete, or validate it."
                 )
             claims.append(
-                evidence.EvidenceBackedClaim(
-                    claim_id=str(raw_claim.get("claim_id", "")).strip() or f"{section_id}-{len(claims) + 1}",
-                    claim_text=claim_text,
-                    importance=str(raw_claim.get("importance", "medium")).strip() or "medium",
-                    source_ids=sorted({citation.source_id for citation in citations}),
-                    citations=citations,
-                )
+                evidence.EvidenceBackedClaim.model_validate({
+                    "claim_id": str(raw_claim.get("claim_id", "")).strip() or f"{section_id}-{len(claims) + 1}",
+                    "claim_text": claim_text,
+                    "importance": str(raw_claim.get("importance", "medium")).strip() or "medium",
+                    "source_ids": sorted({citation.source_id for citation in citations}),
+                    "citations": citations,
+                })
             )
         summary = str(raw_section.get("summary", "")).strip()
         if section_id == "next-experiments":

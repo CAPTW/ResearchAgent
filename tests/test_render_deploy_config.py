@@ -95,4 +95,6 @@ def test_storage_root_env_override_and_default_shape(tmp_path: Path) -> None:
     assert override_roots["data"] == (override.resolve() / "data").as_posix()
     assert override_roots["reports"] == (override.resolve() / "reports").as_posix()
     for value in override_roots.values():
-        assert not value.startswith(repo_root.as_posix()), "a configured runtime root must leave the checkout"
+        assert not Path(value).resolve().is_relative_to(repo_root.resolve()), (
+            "a configured runtime root must leave the checkout"
+        )

@@ -5,6 +5,7 @@ import { AuthSessionResponse, getApiBase, getAuthMe, logoutAuth } from "./lib/ap
 import { buildLoginNavigationUrl, currentAppReturnTarget } from "./lib/authNavigation";
 import { V2Shell } from "./v2/V2Shell";
 import { JournalReviewDraftNotice, JournalReviewDraftProvider } from "./v2/JournalReviewDrafts";
+import { WorkspaceContinuityProvider } from "./v2/WorkspaceContinuity";
 import { SavedAnalysisDraftNotice, SavedAnalysisDraftProvider } from "./v2/SavedAnalysisDrafts";
 import { V2CompatibilityRoute, V2EvidenceRoute } from "./v2/routeIntent";
 import {
@@ -99,6 +100,7 @@ export function App() {
   return (
     <JournalReviewDraftProvider key={`${authRevision}:${auth.auth_mode}:${auth.user?.user_id ?? "local"}`}>
     <SavedAnalysisDraftProvider>
+    <WorkspaceContinuityProvider>
     <V2Shell auth={auth} onLogout={handleLogout}>
       <JournalReviewDraftNotice/>
       <SavedAnalysisDraftNotice/>
@@ -134,6 +136,7 @@ export function App() {
         <Route path="*" element={<V2CompatibilityRoute />} />
       </Routes>
     </V2Shell>
+    </WorkspaceContinuityProvider>
     </SavedAnalysisDraftProvider>
     </JournalReviewDraftProvider>
   );

@@ -123,8 +123,8 @@ def _load_json_list(path: Path) -> list[dict[str, Any]]:
     # the directory at the mutation boundary instead. A malformed or wrongly
     # shaped file raises rather than reading as empty, so the next write cannot
     # overwrite recoverable records with an empty list.
-    payload = shared_state.load_json_state(
-        path, state_name=_state_name(path), expected_type=list, default=lambda: []
+    payload: list[object] = shared_state.load_json_state(
+        path, state_name=_state_name(path), expected_type=list, default=list
     )
     return [item for item in payload if isinstance(item, dict)]
 
@@ -730,7 +730,8 @@ def _validate_channel_payload(existing: dict[str, Any], payload: dict[str, Any])
     channels = payload.get("channels")
     if not isinstance(channels, list):
         return resolved
-    stored_channels = existing.get("channels") if isinstance(existing.get("channels"), dict) else {}
+    stored_channels = existing.get("channels")
+    stored_channels = stored_channels if isinstance(stored_channels, dict) else {}
     for entry in channels:
         if not isinstance(entry, dict):
             continue
@@ -761,7 +762,8 @@ def _patch_settings_entry(
 
         channels = payload.get("channels")
         if isinstance(channels, list):
-            stored_channels = existing.get("channels") if isinstance(existing.get("channels"), dict) else {}
+            stored_channels = existing.get("channels")
+            stored_channels = stored_channels if isinstance(stored_channels, dict) else {}
             next_channels = {
                 "email": dict(stored_channels.get("email") or {"enabled": False, "destination": ""}),
                 "webhook": dict(stored_channels.get("webhook") or {"enabled": False, "destination": ""}),
@@ -1403,13 +1405,15 @@ def _high_impact_candidate(run_id: str) -> dict[str, Any] | None:
 
 def _is_digest_run(run: dict[str, Any]) -> bool:
     source = str(run.get("source") or "").strip().lower()
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     task_type = str(schedule_context.get("task_type") or "").strip().lower()
     return task_type in {"daily_report", "weekly_report", "monthly_report"} or source.endswith(":report")
 
 
 def _digest_label(run: dict[str, Any]) -> str:
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     task_type = str(schedule_context.get("task_type") or "").strip().lower()
     if task_type == "daily_report":
         return "일간 digest"
@@ -1436,7 +1440,8 @@ def emit_notifications_for_run(run: dict[str, Any]) -> list[dict[str, Any]]:
         return created
 
     download_url = _report_download_url(run)
-    schedule_context = run.get("schedule_context") if isinstance(run.get("schedule_context"), dict) else {}
+    schedule_context = run.get("schedule_context")
+    schedule_context = schedule_context if isinstance(schedule_context, dict) else {}
     schedule_id = str(schedule_context.get("schedule_id") or "").strip() or None
     topic_name = str(run.get("topic") or "토픽").strip() or "토픽"
 

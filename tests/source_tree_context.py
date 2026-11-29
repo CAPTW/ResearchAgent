@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools import public_content_policy as pcp
+from tools.recovered_source_baseline import RecoveryProvenanceError, verify_recovered_baseline
 
 PRIVATE_HISTORY_ANCHORS = (
     "3db71003e9aae6c2709c3fc6cfc820716b741c94",
@@ -53,6 +54,7 @@ class SourceTreeContext:
     paths: tuple[str, ...]
     is_public: bool
     has_git: bool
+    recovered_baseline: bool = False
 
     def validate_paths(self, paths: list[str]) -> None:
         """Keep negative inventory tests meaningful in either source scope."""
@@ -115,12 +117,18 @@ def inspect_source_tree(repo: Path, policy: pcp.ContentPolicy | None = None) -> 
             private_history = True
     else:
         paths = _filesystem_paths(repo)
+    try:
+        recovered = verify_recovered_baseline(repo) if has_git else False
+    except RecoveryProvenanceError as exc:
+        raise pcp.PolicyError(str(exc)) from exc
     shipping = policy.shipping_documents()
     excluded = set(policy.documents) - shipping
     physically_present = {path for path in excluded
                           if (repo / path).exists() or (repo / path).is_symlink()}
-    is_public = not private_history and not physically_present and not (excluded & set(paths))
-    context = SourceTreeContext(repo, policy, tuple(paths), is_public, has_git)
+    is_public = not recovered and not private_history and not physically_present and not (excluded & set(paths))
+    context = SourceTreeContext(repo, policy, tuple(paths), is_public, has_git, recovered)
+    if policy.preserved_untracked and not is_public and not recovered:
+        raise pcp.PolicyError("preserved untracked documents require the approved recovered baseline")
     context.validate_paths(paths)
     missing_files = sorted(path for path in (shipping if is_public else policy.documents)
                            if not (repo / path).is_file())
@@ -128,6 +136,6 @@ def inspect_source_tree(repo: Path, policy: pcp.ContentPolicy | None = None) -> 
         raise pcp.PolicyError(f"governed document no longer exists on disk: {missing_files[:5]}")
     if not is_public and not has_git:
         raise pcp.PolicyError("private development source requires its Git checkout")
-    if not is_public and not private_history and not shallow:
+    if not is_public and not private_history and not shallow and not recovered:
         raise pcp.PolicyError("private development history is absent from a non-shallow source tree")
     return context

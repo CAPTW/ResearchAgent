@@ -191,9 +191,9 @@ def test_corrupt_or_changed_bound_history_fails_closed(case):
     runtime.execute(binding(runtime))
     with pytest.raises(ValueError, match="binding"):
         build(grant=dict(grant, credential_revision=2)).inspect()
-    value = json.loads(runtime.path.read_text())
+    value = json.loads(runtime.path.read_text(encoding="utf-8"))
     value["events"][0]["changes"]["attempts"] = 0
-    runtime.path.write_text(json.dumps(value))
+    runtime.path.write_text(json.dumps(value), encoding="utf-8")
     with pytest.raises(ValueError, match="integrity"):
         runtime.inspect()
     assert len(calls) == 1
