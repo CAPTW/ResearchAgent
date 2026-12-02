@@ -97,7 +97,9 @@ it("requires explicit local owner consent before creating a decision and never a
 });
 
 it("preserves the exact local owner command after a lost response until explicit retry", async () => {
-  vi.mocked(api.fetchJson).mockResolvedValueOnce(localDecisionOffer).mockRejectedValueOnce(new Error("lost"))
+  let rejectLost!: (reason: Error) => void;
+  const lost = new Promise<never>((_resolve, reject) => { rejectLost = reject; });
+  vi.mocked(api.fetchJson).mockResolvedValueOnce(localDecisionOffer).mockReturnValueOnce(lost)
     .mockResolvedValueOnce(localDecisionReceipt);
   render(<ReviewAnthropicNative {...props} selected={ready}/>);
   fireEvent.click(screen.getByRole("button", { name: "선택한 Native 요청의 승인 등록 조건 확인" }));
@@ -105,7 +107,17 @@ it("preserves the exact local owner command after a lost response until explicit
   fireEvent.click(screen.getByRole("checkbox", { name: /고정된 본문과 요청 모델/ }));
   fireEvent.click(screen.getByRole("button", { name: "이 요청의 외부 전송·1회 실행 승인 기록 만들기" }));
   const retry = await screen.findByRole("button", { name: "같은 Anthropic Native 승인 결정 요청 다시 확인" });
-  expect(posts()).toHaveLength(1); fireEvent.click(retry);
+  expect(posts()).toHaveLength(1);
+  // The pending command is already visible, but cannot be retried in flight.
+  expect(retry).toHaveProperty("disabled", true);
+  fireEvent.click(retry);
+  expect(posts()).toHaveLength(1);
+  await act(async () => { rejectLost(new Error("lost")); });
+  expect(screen.getByRole("alert").textContent).toContain("Native 요청의 응답을 확인하지 못했습니다");
+  expect(retry).toHaveProperty("disabled", false);
+  expect(posts()).toHaveLength(1);
+  expect(screen.queryByText(/로컬 사용자의 승인 결정을 저장했습니다/)).toBeNull();
+  fireEvent.click(retry);
   await screen.findByText(/로컬 사용자의 승인 결정을 저장했습니다/);
   expect(posts()).toHaveLength(2); expect(posts()[1][1]?.body).toBe(posts()[0][1]?.body);
 });

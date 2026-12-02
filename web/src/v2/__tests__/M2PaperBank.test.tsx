@@ -128,6 +128,14 @@ const detail = {
   provenance: { runIds: ["run-a2"], observedAt: null },
 } satisfies PaperBankDetail;
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
 function renderView(overrides: Partial<React.ComponentProps<typeof V2PapersView>> = {}) {
   const props: React.ComponentProps<typeof V2PapersView> = {
     paperBank,
@@ -270,7 +278,8 @@ describe("M2 paper bank workspace", () => {
   });
 
   it("restores a deep-linked detail, preserves evidence identity, handles Escape, and restores focus", async () => {
-    vi.mocked(getTopicPaperDetail).mockResolvedValue(detail);
+    const response = deferred<PaperBankDetail>();
+    vi.mocked(getTopicPaperDetail).mockReturnValue(response.promise);
     const user = userEvent.setup();
     const onOpenPaper = vi.fn();
     const onClosePaper = vi.fn();
@@ -288,8 +297,12 @@ describe("M2 paper bank workspace", () => {
       /></MemoryRouter>,
     );
     const detailRegion = await screen.findByRole("region", { name: "논문 상세" });
-    expect(within(detailRegion).getByText("evidence-v2-1")).toBeTruthy();
+    // The drawer exists before its asynchronous detail response is rendered.
+    expect(within(detailRegion).getByText("논문 상세를 불러오는 중입니다.")).toBeTruthy();
+    response.resolve(detail);
+    expect(await within(detailRegion).findByText("evidence-v2-1")).toBeTruthy();
     expect(within(detailRegion).getByText("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(detailRegion));
     fireEvent.keyDown(detailRegion, { key: "Escape" });
     expect(onClosePaper).toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(titleButton));
@@ -301,11 +314,15 @@ describe("M2 paper bank workspace", () => {
       evidence: [],
       evidenceResource: { state: "unavailable", reason: "paper_review_store_unavailable" },
     } satisfies PaperBankDetail;
-    vi.mocked(getTopicPaperDetail).mockResolvedValue(unavailable);
+    const response = deferred<PaperBankDetail>();
+    vi.mocked(getTopicPaperDetail).mockReturnValue(response.promise);
     renderView({ openPaperVersionId: "version-a-v2" });
 
     const detailRegion = await screen.findByRole("region", { name: "논문 상세" });
-    expect(within(detailRegion).getByText("Evidence를 사용할 수 없습니다.")).toBeTruthy();
+    // The drawer exists before its asynchronous detail response is rendered.
+    expect(within(detailRegion).getByText("논문 상세를 불러오는 중입니다.")).toBeTruthy();
+    response.resolve(unavailable);
+    expect(await within(detailRegion).findByText("Evidence를 사용할 수 없습니다.")).toBeTruthy();
     expect(within(detailRegion).getByText("paper_review_store_unavailable")).toBeTruthy();
     expect(within(detailRegion).queryByText("연결된 evidence가 없습니다.")).toBeNull();
   });

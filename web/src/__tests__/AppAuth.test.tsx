@@ -46,9 +46,17 @@ describe("App auth integration", () => {
   });
 
   it("clears temporary review input on authentication refresh even when the same actor returns immediately", async () => {
-    apiMocks.getAuthMe.mockResolvedValue({ auth_mode: "oidc", authenticated: true, is_admin: false, user: { user_id: "same-actor", display_name: "Same Actor" }, warnings: [] });
+    const session = { auth_mode: "oidc", authenticated: true, is_admin: false, user: { user_id: "same-actor", display_name: "Same Actor" }, warnings: [] };
+    let resolveInitialAuth!: (value: typeof session) => void;
+    const initialAuth = new Promise<typeof session>(resolve => { resolveInitialAuth = resolve; });
+    apiMocks.getAuthMe.mockReturnValueOnce(initialAuth).mockResolvedValue(session);
     render(<MemoryRouter initialEntries={["/topics/topic-a/reports"]}><App/></MemoryRouter>);
-    fireEvent.change(await screen.findByLabelText("Session review input"), { target: { value: "Private unsaved review" } });
+    expect(screen.getByText("인증 상태를 확인하는 중입니다.")).toBeTruthy();
+    expect(screen.queryByLabelText("Session review input")).toBeNull();
+    // Finish the authenticated mount and external-store subscription before editing.
+    await act(async () => { resolveInitialAuth(session); });
+    expect(apiMocks.getAuthMe).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("Session review input"), { target: { value: "Private unsaved review" } });
     expect(screen.getByLabelText("Session review input")).toHaveProperty("value", "Private unsaved review");
     await act(async () => { window.dispatchEvent(new Event("xrml:auth-unauthorized")); });
     expect(await screen.findByLabelText("Session review input")).toHaveProperty("value", "");
