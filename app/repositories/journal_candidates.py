@@ -10,6 +10,7 @@ from app.domain import generated_journal, journal_review_input
 from app.domain import review_input_journal
 from app.domain.local_journal import references
 from app.domain.temporal_memory import digest
+from app.repositories import journal_page, local_synthesis
 from app.repositories.files import iso_now_utc
 from app.repositories.synthesis_reports import _candidate
 
@@ -37,7 +38,7 @@ def _initialize(c: sqlite3.Connection) -> None:
 
 def _read(row: sqlite3.Row, job: dict[str, Any]) -> dict[str, Any]:
     try:
-        value = json.loads(row["payload_json"])
+        value = json.loads(journal_page.text(row["payload_json"]))
         if value.get("schema_version") == review_input_journal.SCHEMA:
             if digest(value) != row["payload_digest"] or value["candidate_id"] != row["candidate_id"]:
                 raise ValueError("binding")
@@ -160,41 +161,52 @@ def save_execution(topic: str, job_id: str, execution_id: str, expected_result_d
 def listing(topic: str, job_id: str, page: int = 1, limit: int = 10) -> dict[str, Any]:
     if page < 1 or not 1 <= limit <= 100:
         raise ValueError("pagination_invalid")
-    with closing(connect_metadata_index(read_only=True)) as c:
+    with journal_page.Page() as buffer:
+        return _listing(buffer, topic, job_id, page, limit)
+
+
+def _listing(buffer: journal_page.Page, topic: str, job_id: str, page: int, limit: int) -> dict[str, Any]:
+    with buffer.reader() as c:
         c.execute("BEGIN")
-        job = _candidate(c, topic, job_id)
-        items, total = [], 0
+        captured = local_synthesis._capture(c, topic, job_id)
+        rows: list[sqlite3.Row] = []
+        total = 0
         if _exists(c):
             total = c.execute("SELECT count(*) FROM journal_candidates WHERE topic_id=? AND job_id=?", (topic, job_id)).fetchone()[0]
-            for row in c.execute("SELECT * FROM journal_candidates WHERE topic_id=? AND job_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?", (topic, job_id, limit, (page - 1) * limit)):
-                value = _read(row, job)
-                items.append(summary(value))
+            rows = c.execute("SELECT * FROM journal_candidates WHERE topic_id=? AND job_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?", (topic, job_id, limit, (page - 1) * limit)).fetchall()
+    with journal_review_input.job_read():
+        job = _candidate(captured, topic, job_id)
+        items = [summary(_read(row, job)) for row in rows]
         return dict(items=items, total=total, page=page, limit=limit)
 
 
-def _get(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
-         job: dict[str, Any] | None = None) -> dict[str, Any]:
-    if job is None:
-        with journal_review_input.job_read():
-            return _bound_candidate(c, topic, job_id, candidate_id, _candidate(c, topic, job_id))
-    return _bound_candidate(c, topic, job_id, candidate_id, job)
-
-
-def _bound_candidate(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
-                     job: dict[str, Any]) -> dict[str, Any]:
-    if job["topic_id"] != topic or job["job_id"] != job_id:
-        raise ValueError("journal_candidate_integrity_invalid")
+def _candidate_row(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str) -> sqlite3.Row:
     row = c.execute("SELECT * FROM journal_candidates WHERE topic_id=? AND job_id=? AND candidate_id=?", (topic, job_id, candidate_id)).fetchone() if _exists(c) else None
     if row is None:
         raise KeyError(candidate_id)
-    return _read(row, job)
+    return row
+
+
+def _get(c: sqlite3.Connection | sqlite3.Row, topic: str, job_id: str, candidate_id: str,
+         job: dict[str, Any] | None = None) -> dict[str, Any]:
+    if isinstance(c, sqlite3.Connection):
+        with journal_review_input.job_read():
+            bound_job = _candidate(c, topic, job_id) if job is None else job
+            return _get(_candidate_row(c, topic, job_id, candidate_id), topic, job_id, candidate_id, bound_job)
+    if (job is None or job["topic_id"] != topic or job["job_id"] != job_id
+            or c["topic_id"] != topic or c["job_id"] != job_id or c["candidate_id"] != candidate_id):
+        raise ValueError("journal_candidate_integrity_invalid")
+    return _read(c, job)
 
 
 def citation_image(topic: str, job_id: str, candidate_id: str, citation_id: str) -> bytes:
-    with closing(connect_metadata_index(read_only=True)) as c, journal_review_input.job_read():
+    with closing(connect_metadata_index(read_only=True)) as c:
         c.execute("BEGIN")
-        job = _candidate(c, topic, job_id)
-        candidate = _get(c, topic, job_id, candidate_id, job)
+        captured = local_synthesis._capture(c, topic, job_id)
+        row = _candidate_row(c, topic, job_id, candidate_id)
+    with journal_review_input.job_read():
+        job = _candidate(captured, topic, job_id)
+        candidate = _get(row, topic, job_id, candidate_id, job)
         # Packet references include uncited material. Only citations actually
         # bound to this validated manuscript may be opened.
         matches = [ref for ref in candidate["citations"] if ref["citation_id"] == citation_id]
@@ -210,4 +222,7 @@ def citation_image(topic: str, job_id: str, candidate_id: str, citation_id: str)
 def detail(topic: str, job_id: str, candidate_id: str) -> dict[str, Any]:
     with closing(connect_metadata_index(read_only=True)) as c:
         c.execute("BEGIN")
-        return _get(c, topic, job_id, candidate_id)
+        captured = local_synthesis._capture(c, topic, job_id)
+        row = _candidate_row(c, topic, job_id, candidate_id)
+    with journal_review_input.job_read():
+        return _get(row, topic, job_id, candidate_id, _candidate(captured, topic, job_id))

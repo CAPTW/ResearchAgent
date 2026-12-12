@@ -9,10 +9,12 @@ from contextvars import ContextVar
 from copy import deepcopy
 import base64
 import hashlib
-import json
 import re
 import sqlite3
 from typing import Any
+
+from app.domain.page_json import compact_json, page_strings
+from app.domain.review_validation import receipt_read, same_json
 
 SCHEMA = "FROZEN_REVIEW_INPUT_V1"
 ATTACHMENT_SCHEMA = "JOURNAL_REVIEW_INPUT_V1"
@@ -25,7 +27,7 @@ _COMMON = ("paper_version_id", "canonical_paper_id", "title", "source_identity",
 def _encoded(value: Any) -> str:
     # No import of journal_exchange here: it imports local_journal, which calls
     # this module. Preserve exact Unicode rather than its NFC identity transform.
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return compact_json(value)
 
 
 def _sha(text: str) -> str:
@@ -55,16 +57,17 @@ def _slot(packet: dict[str, Any], pointer: str) -> dict[str, Any]:
     return slot
 
 
-_verified: ContextVar[dict[int, str] | None] = ContextVar("journal_verified_inputs", default=None)
+_verified: ContextVar[dict[int, object] | None] = ContextVar("journal_verified_inputs", default=None)
 
 
 @contextmanager
 def job_read() -> Iterator[None]:
     """Share successful checks only within one synchronous job read in one snapshot."""
-    checked: dict[int, str] = {}
+    checked: dict[int, object] = {}
     token = _verified.set(checked)
     try:
-        yield
+        with page_strings():
+            yield
     finally:
         checked.clear()
         _verified.reset(token)
@@ -74,16 +77,22 @@ def checked_input(value: Any) -> dict[str, Any]:
     checked = _verified.get()
     if checked is None or not isinstance(value, dict):
         return validate_frozen(value)
-    # Only JSON decoded from this job. Compare all bytes including the selection,
-    # diagnostics and original codepoints, never just the ID or an NFC digest.
+    # Check the complete snapshot on every hit, including the selection, original
+    # codepoints and diagnostics. A matching object ID alone grants nothing.
     try:
-        exact = _encoded(value)
+        previous = checked.get(id(value))
+        if previous is not None and same_json(previous, value):
+            return deepcopy(value)
+        # Keep the original JSON validity check on every new or changed input.
+        _encoded(value)
     except (TypeError, ValueError, RecursionError):
         raise ValueError(ERROR) from None
-    if checked.get(id(value)) == exact:
-        return deepcopy(value)
-    verified = validate_frozen(value)
-    checked[id(value)] = exact
+    if value.get("schema_version") == "FROZEN_REVIEW_INPUT_V2":
+        with receipt_read():
+            verified = validate_frozen(value)
+    else:
+        verified = validate_frozen(value)
+    checked[id(value)] = deepcopy(verified)
     return verified
 
 

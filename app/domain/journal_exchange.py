@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.local_journal import Entry, quote, references
+from app.domain.page_json import compact_json
 from app.domain.temporal_memory import canonical_json, digest
 
 PACKET_SCHEMA = "FROZEN_JOURNAL_PACKET_V1"
@@ -77,7 +78,7 @@ def preserved_json(value: Any) -> str:
     to persistence/export would invalidate original-file and manuscript hashes.
     For already-NFC content, bytes match the existing canonical serialization.
     """
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return compact_json(value)
 
 
 def packet(job: dict[str, Any]) -> dict[str, Any]:

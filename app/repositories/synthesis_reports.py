@@ -55,7 +55,7 @@ def _initialize(c: sqlite3.Connection) -> None:
         BEGIN SELECT RAISE(ABORT,'synthesis_report_binding_invalid'); END""")
 
 
-def _candidate(c: sqlite3.Connection, topic: str, job_id: str) -> dict[str, Any]:
+def _candidate(c: sqlite3.Connection | local_synthesis.JobRows, topic: str, job_id: str) -> dict[str, Any]:
     job = local_synthesis._read(c, topic, job_id)
     if job["state"] != "CANDIDATE_READY":
         raise ValueError("synthesis_not_ready")

@@ -2,11 +2,12 @@
 from copy import deepcopy
 from datetime import datetime
 import hashlib
-import json
 import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.domain.page_json import compact_json
 
 SCHEMA = "PAPER_REVIEW_PREPARATION_V1"
 CONTEXT_SCHEMA = "PAPER_REVIEW_PREPARATION_V2"
@@ -20,7 +21,7 @@ _HASH = re.compile(r"^[a-f0-9]{64}$")
 
 
 def encoded(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return compact_json(value)
 
 
 def sha(value: str) -> str:

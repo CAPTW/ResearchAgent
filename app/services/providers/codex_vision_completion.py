@@ -23,8 +23,13 @@ SCHEMA = "PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1"
 SUMMARY = "PREPARED_REVIEW_VISION_CAPTURE_SUMMARY_V1"
 POLICY = "CODEX_VISION_COMPLETION_V1"
 Origin = Literal["LIVE_CAPTURE", "PRESERVED_CAPTURE_REASSESSMENT"]
-_CACHE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ERROR codex_models_manager::cache: "
-                    r"failed to load models cache: missing field `base_instructions` at line \d+ column \d+")
+# Only these model-cache schema diagnostics may accompany the exact pre-turn
+# fallback. Unknown variants, other stderr and failures still block completion.
+_CACHE = re.compile(
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ERROR codex_models_manager::cache: "
+    r"failed to load models cache: (?:missing field `base_instructions`|unknown variant `audio`, expected `text` or `image`)"
+    r" at line \d+ column \d+"
+)
 
 
 class Capture(BaseModel):

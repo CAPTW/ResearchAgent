@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field
 
 from app.domain import review_range_input
+from app.domain.review_validation import validate_in_receipt
 from app.domain.journal_exchange import preserved_json, sha
 from app.schemas.ai_review import AIReviewDraft
 from app.services import ai_review
@@ -195,6 +196,10 @@ def prepare(packet: dict[str, Any], *, provider_name: str, model: str,
 
 def validate_contract(contract: dict[str, Any]) -> dict[str, Any]:
     """Rebuild all request fields; a recomputed digest alone is not sufficient."""
+    return validate_in_receipt(_validate_contract, contract)
+
+
+def _validate_contract(contract: dict[str, Any]) -> dict[str, Any]:
     try:
         expected = prepare(contract["packet"], provider_name=contract["provider_name"], model=contract["model"],
                            max_output_tokens=contract["provider_request"]["max_output_tokens"], schema_version=contract["schema_version"])

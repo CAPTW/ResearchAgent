@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import hashlib
-import json
 from typing import Any, Iterable
 import unicodedata
+
+from app.domain.page_json import compact_json
 
 SCHEMA_VERSION = 1
 ALGORITHM_VERSION = "xrml-local-snapshot-diff-v1"
@@ -37,7 +38,7 @@ def _normalize(value: Any) -> Any:
 
 
 def canonical_json(value: Any) -> str:
-    return json.dumps(_normalize(value), ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return compact_json(_normalize(value))
 
 
 def digest(value: Any) -> str:

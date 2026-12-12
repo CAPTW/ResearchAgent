@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.domain import review_preparation as preparation
+from app.domain.review_validation import validate_in_receipt
 from app.domain.review_pdf_extraction import Extract, MAX_DOCUMENT_PAGES, MAX_PDF_BYTES
 from app.services.extracted_text_quality import validate_extracted_text
 
@@ -211,6 +212,10 @@ def build_packet(value: object) -> dict[str, JsonValue]:
 
 
 def validate_packet(packet: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return validate_in_receipt(_validate_packet, packet)
+
+
+def _validate_packet(packet: dict[str, JsonValue]) -> dict[str, JsonValue]:
     try:
         expected = build_packet(packet["vision_preparation"])
         if preparation.encoded(packet) != preparation.encoded(expected):

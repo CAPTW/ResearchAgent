@@ -9,7 +9,7 @@ from app.domain import journal_review as domain
 from app.domain import journal_review_input
 from app.domain.journal_exchange import preserved_json, sha
 from app.domain.temporal_memory import digest
-from app.repositories import journal_candidates
+from app.repositories import journal_candidates, journal_page, local_synthesis
 from app.repositories.files import iso_now_utc
 from app.repositories.synthesis_reports import _candidate
 
@@ -42,7 +42,7 @@ def _initialize(c: sqlite3.Connection) -> None:
 
 def _read(row: sqlite3.Row, candidate: dict[str, Any]) -> dict[str, Any]:
     try:
-        value = json.loads(row["payload_json"])
+        value = json.loads(journal_page.text(row["payload_json"]))
         if (digest(value) != row["payload_digest"] or value["schema_version"] != domain.SCHEMA
                 or any(value[key] != row[key] for key in ("review_id", "topic_id", "job_id", "candidate_id", "previous_id"))
                 or any(value[key] != candidate[key] for key in ("topic_id", "job_id", "candidate_id"))):
@@ -81,37 +81,48 @@ def overview(topic: str, page: int = 1, limit: int = 10) -> dict[str, Any]:
     """
     if page < 1 or not 1 <= limit <= 100:
         raise ValueError("pagination_invalid")
-    with closing(connect_metadata_index(read_only=True)) as c:
+    with journal_page.Page() as buffer:
+        return _overview(buffer, topic, page, limit)
+
+
+def _overview(buffer: journal_page.Page, topic: str, page: int, limit: int) -> dict[str, Any]:
+    with buffer.reader() as c:
         c.execute("BEGIN")
-        items: dict[int, dict[str, Any]] = {}
+        jobs: dict[str, local_synthesis.JobRows] = {}
+        groups: dict[str, list[tuple[int, sqlite3.Row, sqlite3.Row | None, sqlite3.Row | None]]] = {}
         total = 0
         if journal_candidates._exists(c):
             total = c.execute("SELECT count(*) FROM journal_candidates WHERE topic_id=?", (topic,)).fetchone()[0]
-            rows = c.execute("SELECT job_id,candidate_id FROM journal_candidates WHERE topic_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?",
+            rows = c.execute("SELECT * FROM journal_candidates WHERE topic_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?",
                              (topic, limit, (page - 1) * limit)).fetchall()
-            # One job and validation scope at a time, even for interleaved imports.
-            # Keep the original sequence order when projecting the page.
-            groups: dict[str, list[tuple[int, str]]] = {}
             for index, row in enumerate(rows):
-                groups.setdefault(row["job_id"], []).append((index, row["candidate_id"]))
-            for job_id, group in groups.items():
-                with journal_review_input.job_read():
-                    job = _candidate(c, topic, job_id)
-                    for index, candidate_id in group:
-                        candidate = journal_candidates._get(c, topic, job_id, candidate_id, job)
-                        items[index] = _overview_item(c, topic, job_id, candidate_id, candidate)
-        return dict(items=[items[i] for i in range(len(items))], total=total, page=page, limit=limit)
+                job_id, candidate_id = row["job_id"], row["candidate_id"]
+                if job_id not in jobs:
+                    jobs[job_id] = local_synthesis._capture(c, topic, job_id)
+                latest = _latest(c, topic, job_id, candidate_id)
+                accepted = None
+                if latest:
+                    accepted = c.execute("""SELECT * FROM journal_candidate_reviews
+                        WHERE topic_id=? AND job_id=? AND candidate_id=? AND json_extract(payload_json,'$.state')='accepted'
+                        ORDER BY sequence DESC LIMIT 1""", (topic, job_id, candidate_id)).fetchone()
+                groups.setdefault(job_id, []).append((index, row, latest, accepted))
+    # All rows come from one snapshot. Validate them after releasing SQLite's
+    # shared lock, with a fresh verification scope for each job.
+    items: dict[int, dict[str, Any]] = {}
+    for job_id, group in groups.items():
+        with journal_review_input.job_read():
+            job = _candidate(jobs.pop(job_id), topic, job_id)
+            for index, row, latest, accepted in group:
+                candidate = journal_candidates._get(row, topic, job_id, row["candidate_id"], job)
+                items[index] = _overview_item(job_id, candidate, latest, accepted)
+    return dict(items=[items[i] for i in range(len(items))], total=total, page=page, limit=limit)
 
 
-def _overview_item(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
-                   candidate: dict[str, Any]) -> dict[str, Any]:
-    latest_row = _latest(c, topic, job_id, candidate_id)
+def _overview_item(job_id: str, candidate: dict[str, Any],
+                   latest_row: sqlite3.Row | None, accepted_row: sqlite3.Row | None) -> dict[str, Any]:
     latest, acceptance = None, None
     if latest_row:
         latest = _read(latest_row, candidate)
-        accepted_row = c.execute("""SELECT * FROM journal_candidate_reviews
-            WHERE topic_id=? AND job_id=? AND candidate_id=? AND json_extract(payload_json,'$.state')='accepted'
-            ORDER BY sequence DESC LIMIT 1""", (topic, job_id, candidate_id)).fetchone()
         if accepted_row:
             accepted = _read(accepted_row, candidate)
             acceptance = dict(review_id=accepted["review_id"], created_at=accepted["created_at"],
@@ -123,15 +134,25 @@ def _overview_item(c: sqlite3.Connection, topic: str, job_id: str, candidate_id:
 def history(topic: str, job: str, candidate_id: str, page: int = 1, limit: int = 10) -> dict[str, Any]:
     if page < 1 or not 1 <= limit <= 100:
         raise ValueError("pagination_invalid")
-    with closing(connect_metadata_index(read_only=True)) as c:
+    with journal_page.Page() as buffer:
+        return _history(buffer, topic, job, candidate_id, page, limit)
+
+
+def _history(buffer: journal_page.Page, topic: str, job: str, candidate_id: str,
+             page: int, limit: int) -> dict[str, Any]:
+    with buffer.reader() as c:
         c.execute("BEGIN")
-        candidate = journal_candidates._get(c, topic, job, candidate_id)
+        captured = local_synthesis._capture(c, topic, job)
+        candidate_row = journal_candidates._candidate_row(c, topic, job, candidate_id)
         latest = _latest(c, topic, job, candidate_id)
-        items, total = [], 0
+        rows: list[sqlite3.Row] = []
+        total = 0
         if latest:
             total = c.execute("SELECT count(*) FROM journal_candidate_reviews WHERE topic_id=? AND job_id=? AND candidate_id=?", (topic, job, candidate_id)).fetchone()[0]
-            for row in c.execute("SELECT * FROM journal_candidate_reviews WHERE topic_id=? AND job_id=? AND candidate_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?", (topic, job, candidate_id, limit, (page - 1) * limit)):
-                items.append(_summary(_read(row, candidate)))
+            rows = c.execute("SELECT * FROM journal_candidate_reviews WHERE topic_id=? AND job_id=? AND candidate_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?", (topic, job, candidate_id, limit, (page - 1) * limit)).fetchall()
+    with journal_review_input.job_read():
+        candidate = journal_candidates._get(candidate_row, topic, job, candidate_id, _candidate(captured, topic, job))
+        items = [_summary(_read(row, candidate)) for row in rows]
         return dict(items=items, total=total, page=page, limit=limit, latest=_summary(_read(latest, candidate)) if latest else None,
                     candidate_digest=digest(candidate), entries=domain.entries(candidate))
 
