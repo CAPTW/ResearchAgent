@@ -111,10 +111,15 @@ def test_api_corrupt_extraction_returns_terminal_422_without_record(pdf_only, mo
     pdf_only["pages"][2] = "broken \x03 glyph " * 100
     monkeypatch.setattr(ai_provider, "run_ai_review_provider", lambda *_args, **_kwargs: pytest.fail("no Provider"))
     monkeypatch.setattr(pdf_acquisition, "_extract_pdf_pages_with_pdftotext", lambda *_args, **_kwargs: pytest.fail("no retry"))
+    # Keep the scheduler's independent index updates outside this request's DB check.
+    monkeypatch.setenv("TOPIC_SCHEDULER_ENABLED", "0")
     before_db = bootstrap.metadata_index_path().read_bytes()
     before_files = tree(bootstrap.STORAGE_ROOT)
     root = f'/api/topics/{pdf_only["topic"]}/paper-bank/{pdf_only["version"]}/review-preparations/pdf-extractions'
     with client() as http:
+        assert http.app.state.runtime_bootstrap_ok
+        worker = http.app.state.topic_schedule_worker
+        assert not worker.enabled and worker._thread is None
         response = http.post(root, json=fixtures.body(pdf_only).model_dump())
     assert response.status_code == 422 and response.json()["detail"] == "review_pdf_text_quality_failed"
     assert repository.listing(pdf_only["topic"], pdf_only["version"], [(pdf_only["run"], pdf_only["paper"])]) == []
