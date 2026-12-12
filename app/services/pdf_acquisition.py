@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Mapping, TypeGuard
 
+from app.services.extracted_text_quality import ExtractedTextQualityError, has_invalid_text_characters, validate_extracted_text
 from app.domain import constants
 from app.domain.path_safety import PathSafetyError, is_reparse_point, resolve_within_root
 from app.repositories import artifact_refs, runs as run_repository
@@ -458,7 +459,9 @@ def _extract_pdf_pages_with_fitz(path: Path, max_text_chars: int = 24000) -> lis
             remaining = max_chars - used_chars
             if remaining <= 0:
                 break
-            text = _normalize_text(doc.load_page(index).get_text("text") or "")
+            raw_text = doc.load_page(index).get_text("text") or ""
+            validate_extracted_text(raw_text)
+            text = _normalize_text(raw_text)
             visited.append(index + 1)
             if not text:
                 continue
@@ -508,6 +511,7 @@ def _extract_pdf_pages_with_pdftotext(path: Path, max_text_chars: int = 24000) -
         remaining = max_chars - used_chars
         if remaining <= 0:
             break
+        validate_extracted_text(page_text)
         text = _normalize_text(page_text)
         visited.append(index)
         if not text:
@@ -533,6 +537,8 @@ def _extract_pdf_pages(path: Path, max_text_chars: int = 24000) -> list[dict[str
     for extractor in (_extract_pdf_pages_with_fitz, _extract_pdf_pages_with_pdftotext):
         try:
             return extractor(path, max_text_chars=max_text_chars)
+        except ExtractedTextQualityError:
+            raise  # Text corruption is a terminal result, not an engine retry.
         except Exception as exc:
             errors.append(str(exc))
     raise RuntimeError("; ".join(errors) or "pdf_extract_unavailable")
@@ -622,7 +628,10 @@ def _quality_summary(
     text_sha256 = hashlib.sha256(joined_text.encode("utf-8", errors="ignore")).hexdigest() if joined_text else None
     reason = "ok"
     status = "ok"
-    if not joined_text:
+    if has_invalid_text_characters(joined_text):
+        status = "failed"
+        reason = "invalid_extracted_text"
+    elif not joined_text:
         status = "failed"
         reason = "no_extractable_text"
     elif len(joined_text) < max(1, int(min_text_chars)):
@@ -673,17 +682,22 @@ def extract_pdf_to_text_artifacts(
         }
     try:
         pages, source_pdf = _extract_observed_pdf(path, max_text_chars)
-    except Exception:
+        for page in pages:
+            validate_extracted_text(str(page.get("text") or ""))
+    except Exception as exc:
+        reason = "invalid_extracted_text" if isinstance(exc, ExtractedTextQualityError) else "extract_error"
+        quality = _quality_summary(joined_text="", pages=[], extraction_method="unavailable")
+        quality["reason"] = reason
         return {
             "status": "failed",
-            "reason": "extract_error",
+            "reason": reason,
             "pdf_path": pdf_ref,
             "text_path": None,
             "pages_path": None,
             "text_char_count": 0,
             "page_count": 0,
             "error": "PDF text extraction failed safely.",
-            "quality": _quality_summary(joined_text="", pages=[], extraction_method="unavailable"),
+            "quality": quality,
         }
 
     normalized_pages: list[dict[str, Any]] = []

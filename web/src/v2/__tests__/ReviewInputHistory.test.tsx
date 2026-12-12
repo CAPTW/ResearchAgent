@@ -19,6 +19,25 @@ const contextReceipt = { ...detail, input_scope: preparedScope, packet: { packet
 const legacyContextReceipt = { ...detail, packet: { ...detail.packet, packet_version: "ai-review-packet-v2", input_scope: summary.input_scope, topic_name: "Preserved legacy topic", title: "Preserved legacy paper", authors: ["Legacy Author"] } };
 const absentPreparationContext = "별도의 준비 맥락 기록 없음 · 이 기록에는 새 준비 맥락 항목이 없습니다. 현재 메타데이터로 채우지 않습니다.";
 beforeEach(() => vi.resetAllMocks());
+
+it.each(["PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1", "PREPARED_REVIEW_VISION_CAPTURE_SUMMARY_V1"])("shows retained completion warnings and reassessment origin: %s", schema => {
+  const warning = "Model metadata for `fixture-vision` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.";
+  render(<PreservedReviewContext receiptId="receipt-warning" inputOrigin="PROVIDER_RESPONSE" scope={detail.input_scope}
+    extraction={null} result={detail.draft} validation={{ execution: { schema_version: schema, completion_status: "COMPLETED_WITH_WARNINGS",
+      evaluation_origin: "PRESERVED_CAPTURE_REASSESSMENT", diagnostics: [{ code: "MODEL_METADATA_FALLBACK", severity: "WARNING", message: warning }] } }}/>);
+  expect(screen.getByText("CLI 응답 완료 · 경고 있음")).toBeTruthy();
+  expect(screen.getByText("보존된 경고: " + warning)).toBeTruthy();
+  expect(screen.getByText("보존된 응답의 재평가입니다. 새 Provider 호출이 아닙니다.")).toBeTruthy();
+  expect(api.fetchJson).not.toHaveBeenCalled();
+});
+
+it("does not present missing diagnostics as a successful warning-free completion", () => {
+  render(<PreservedReviewContext receiptId="receipt-warning" inputOrigin="PROVIDER_RESPONSE" scope={detail.input_scope}
+    extraction={null} result={detail.draft} validation={{ execution: { schema_version: "PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1",
+      completion_status: "COMPLETED_WITH_WARNINGS", evaluation_origin: "PRESERVED_CAPTURE_REASSESSMENT", diagnostics: [] } }}/>);
+  expect(screen.getByRole("alert").textContent).toBe("보존된 CLI 진단을 확인할 수 없습니다.");
+  expect(screen.queryByText("CLI 응답 완료")).toBeNull();
+});
 async function open() {
   const view = render(<ReviewInputHistory topicId="topic one" paperVersionId="version/one"/>);
   expect(api.fetchJson).not.toHaveBeenCalled();

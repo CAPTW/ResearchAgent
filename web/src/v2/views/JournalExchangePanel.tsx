@@ -7,7 +7,8 @@ import { LocalReportReader } from "./LocalReportReader";
 import { JournalReviewPanel } from "./JournalReviewPanel";
 import { candidateTimestamp, candidateOriginLabel, type CandidateStamp, type CandidateSummary } from "../../lib/journalCandidates";
 import { reportedJournalModel } from "../../lib/journalExecutions";
-import { frozenCitationLabel, type JournalReviewInput } from "../../lib/localSynthesis";
+import { frozenCitationLabel, type JournalCitation, type JournalReviewInput } from "../../lib/localSynthesis";
+import { CitationEvidence, pageLabel } from "../components/CitationEvidence";
 import { JournalReviewInputContext } from "../components/ReviewInputHistory";
 import { ReviewInputJournal } from "../components/ReviewInputJournal";
 
@@ -16,7 +17,7 @@ type Candidate = {
   candidate_id: string; raw_json: string; raw_sha256: string;
   proposal: { title: string; sections: { kind: string; entries: { kind: string; text: string; citation_ids: string[] }[] }[] };
   packet: { packet_id: string; references: { paper_version_id: string; title: string }[]; review_inputs?: JournalReviewInput[] }; markdown: string;
-  citations: { citation_id: string; title: string; kind: string; text: string; paper_version_id: string; locator: unknown; source_identity: unknown; review_state: string; rights: unknown; review_receipt_id?: string; input_origin?: string }[];
+  citations: (JournalCitation & { kind: string; paper_version_id: string; source_identity: unknown; review_state: string; rights: unknown; review_receipt_id?: string; input_origin?: string })[];
   coverage: { selected_papers: number; cited_papers: number; abstract_citations: number; excerpt_citations: number; review_input_excerpt_citations?: number; uncited_paper_version_ids: string[] };
 } & CandidateStamp & ({ origin?: "USER_IMPORTED_UNVERIFIED"; imported_by: string } | {
   origin: "RECORDED_ADAPTER_RESULT"; preserved_by: string;
@@ -132,7 +133,16 @@ export function SavedCandidate({ root, candidateId, initialReviewId, showReview,
       <p>인용한 논문 {value.coverage.cited_papers} / 선택 논문 {value.coverage.selected_papers} · 초록 {value.coverage.abstract_citations}개 · 리뷰 발췌 {value.coverage.excerpt_citations}개</p>
       <p>인용 수는 문장의 타당성이나 전체 문헌 검토율을 뜻하지 않습니다.</p>
       {typeof value.coverage.review_input_excerpt_citations === "number" ? <p>선택한 검토 입력 발췌 인용: {value.coverage.review_input_excerpt_citations}개</p> : null}
-      {value.packet.review_inputs?.length ? <details><summary>선택한 과거 검토 문맥 {value.packet.review_inputs.length}개</summary>{value.packet.review_inputs.map(input=><JournalReviewInputContext key={`${input.paper_version_id}:${input.receipt_id}`} value={input}/>)}</details> : null}
+      {value.packet.review_inputs?.length ? <details>
+        <summary>선택한 과거 검토 문맥 {value.packet.review_inputs.length}개 · 처리 기록
+          {value.packet.review_inputs.some(input => {
+            const execution = input.validation?.execution;
+            return execution && typeof execution === "object" && "completion_status" in execution
+              && execution.completion_status === "COMPLETED_WITH_WARNINGS";
+          }) ? " · 경고 있음" : ""}
+        </summary>
+        {value.packet.review_inputs.map(input => <JournalReviewInputContext key={`${input.paper_version_id}:${input.receipt_id}`} value={input}/>)}
+      </details> : null}
       {value.coverage.uncited_paper_version_ids.length ? <details><summary>인용하지 않은 선택 논문 {value.coverage.uncited_paper_version_ids.length}개</summary><ul>{value.coverage.uncited_paper_version_ids.map(id => <li key={id}>{value.packet.references.find(ref => ref.paper_version_id === id)?.title || "인용할 텍스트 없음"}<small className="local-report-id">{id}</small></li>)}</ul></details> : null}
       {value.proposal.sections.map(section => <section key={section.kind} aria-label={sections[section.kind]}>
         <h5>{sections[section.kind]}</h5>
@@ -143,8 +153,8 @@ export function SavedCandidate({ root, candidateId, initialReviewId, showReview,
           <p>{kinds[entry.kind]} · {index + 1}</p><p className="journal-preserved-text">{entry.text}</p>
           {entry.citation_ids.map(id => {
             const citation = value.citations.find(ref => ref.citation_id === id)!;
-            return <details key={id}><summary>인용 [{value.citations.indexOf(citation) + 1}] · {citation.title} · {frozenCitationLabel(citation.kind)}</summary>
-              <blockquote className="journal-preserved-text">{citation.text}</blockquote>
+            return <details key={id}><summary>인용 [{value.citations.indexOf(citation) + 1}] · {citation.title} · {frozenCitationLabel(citation.kind)}{pageLabel(citation)}</summary>
+              <CitationEvidence citation={citation} candidatePath={`${root}/${encodeURIComponent(candidateId)}`}/>
               <p>보존 위치: {citation.locator ? JSON.stringify(citation.locator) : "기록 없음"}</p><p>출처: {JSON.stringify(citation.source_identity)}</p>
               <p>당시 검토: {citation.review_state} · 권리: {JSON.stringify(citation.rights)}</p><p>논문 버전: {citation.paper_version_id}</p><p>근거: {citation.citation_id}</p>
               {citation.review_receipt_id ? <p>선택한 검토 기록: {citation.review_receipt_id} · 입력 출처: {citation.input_origin || "미확인"}</p> : null}

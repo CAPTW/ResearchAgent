@@ -85,11 +85,22 @@ M0_APPROVED_POLICY_DELTA = APPROVED_M0_PUBLIC_REQUIRED_ADDITIONS | {DESIGN_QA_PA
 M1_PUBLIC_REQUIRED_PATH = "docs/architecture/m1-native-research-workspace-foundation.md"
 M1_APPROVED_POLICY_DELTA = {M1_PUBLIC_REQUIRED_PATH}
 CURRENT_PREPARATION_POLICY_DELTA = {
-    "docs/BROWSER_COLLECTION.md", "docs/MODEL_CONNECTIONS.md",
+    "docs/BROWSER_COLLECTION.md", "docs/BROWSER_IMPORT.md", "docs/MODEL_CONNECTIONS.md",
     "docs/roadmap/current-local-status.md", "docs/roadmap/model-connections.md",
 }
 RECOVERY_POLICY_DELTA = {MANIFEST_PATH}
-FINAL_APPROVED_POLICY_DELTA = M0_APPROVED_POLICY_DELTA | M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA
+INTERNAL_REVIEW_RECORDS = {
+    "docs/roadmap/pdf-text-character-integrity-20261204.md",
+    "docs/roadmap/vision-live-trial-20261211.md",
+    "docs/roadmap/vision-review-20261211.md",
+    "docs/roadmap/vision-v3-failure-v4-20261211.md",
+    "docs/roadmap/vision-warning-replay-20261211.md",
+}
+POST_M0_APPROVED_POLICY_DELTA = (
+    M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA
+    | RECOVERY_POLICY_DELTA | INTERNAL_REVIEW_RECORDS
+)
+FINAL_APPROVED_POLICY_DELTA = M0_APPROVED_POLICY_DELTA | POST_M0_APPROVED_POLICY_DELTA
 DESIGN_QA_SOURCE_PIN = {
     "baseline_request_commits": [HISTORICAL_DISPOSITION_BASE_COMMIT],
     "fixture_schema_version": 1,
@@ -202,7 +213,7 @@ class TestExactPromotionClosure:
         after = json.loads((REPO / "tools/public_content_policy.json").read_text(encoding="utf-8"))
         _assert_exact_policy_delta(before, m0_after, M0_APPROVED_POLICY_DELTA)
         _assert_exact_policy_delta(before, after, FINAL_APPROVED_POLICY_DELTA)
-        _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA)
+        _assert_exact_policy_delta(m0_after, after, POST_M0_APPROVED_POLICY_DELTA)
 
     def test_recovery_manifest_is_an_excluded_internal_artifact(self, policy, source_context) -> None:
         assert policy.documents[MANIFEST_PATH] == "INTERNAL_ARTIFACT"
@@ -225,7 +236,7 @@ class TestExactPromotionClosure:
         with pytest.raises(AssertionError, match="unexpected documents delta"):
             _assert_exact_policy_delta(before, after, FINAL_APPROVED_POLICY_DELTA)
         with pytest.raises(AssertionError, match="unexpected documents delta"):
-            _assert_exact_policy_delta(m0_after, after, M1_APPROVED_POLICY_DELTA | CURRENT_PREPARATION_POLICY_DELTA | RECOVERY_POLICY_DELTA)
+            _assert_exact_policy_delta(m0_after, after, POST_M0_APPROVED_POLICY_DELTA)
 
     def test_promotion_is_exact_not_a_directory_rule(self, policy) -> None:
         """Siblings of a promoted file must stay closed."""

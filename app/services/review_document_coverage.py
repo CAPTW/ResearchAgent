@@ -18,6 +18,8 @@ SCHEMA = "PAPER_REVIEW_DOCUMENT_COVERAGE_V1"
 
 
 def _align(preparation: dict[str, Any], source: dict[str, Any], text: str) -> dict[str, Any]:
+    if preparation.get("schema_version") == "PAPER_REVIEW_PREPARATION_V4":
+        return dict(reason="VISUAL_PAGES_NOT_TEXT_COORDINATES")
     selection = preparation["selection"]
     selected = selection["text"]
     if preparation["source"]["source_digest"] == source["source_digest"]:

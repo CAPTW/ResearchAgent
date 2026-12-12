@@ -1,3 +1,4 @@
+import { readVision } from "./reviewVision";
 import { fetchJson } from "./api";
 import type { TransportAuthority, TransportDetail, TransportList } from "./reviewTransport";
 import { hasCodexV2Policy } from "../v2/views/JournalAdapterManifest";
@@ -25,9 +26,25 @@ function ordered(value: unknown): unknown {
 }
 const same = (left: unknown, right: unknown) => JSON.stringify(ordered(left)) === JSON.stringify(ordered(right));
 
+const visionSchema = (value: unknown) => value === "CODEX_PREPARED_REVIEW_VISION_CLI_V1" || value === "CODEX_PREPARED_REVIEW_VISION_CLI_V2" || value === "CODEX_PREPARED_REVIEW_VISION_CLI_V3" || value === "CODEX_PREPARED_REVIEW_VISION_CLI_V4";
+function visionManifest(value: Record<string, unknown>) {
+  return (value.schema_version === "CODEX_PREPARED_REVIEW_VISION_CLI_V1" && value.adapter_version === "1" && value.runtime_profile === "CODEX_PAPER_VISION_CLI_V1"
+    || value.schema_version === "CODEX_PREPARED_REVIEW_VISION_CLI_V2" && value.adapter_version === "2" && value.runtime_profile === "CODEX_PAPER_VISION_CLI_V2"
+    || value.schema_version === "CODEX_PREPARED_REVIEW_VISION_CLI_V3" && value.adapter_version === "3" && value.runtime_profile === "CODEX_PAPER_VISION_CLI_V3"
+    || value.schema_version === "CODEX_PREPARED_REVIEW_VISION_CLI_V4" && value.adapter_version === "4" && value.runtime_profile === "CODEX_PAPER_VISION_CLI_V4")
+    && (value.schema_version !== "CODEX_PREPARED_REVIEW_VISION_CLI_V4" || value.builtin_tool_policy === "CLI_OWNED_NOT_ISOLATED"
+      && value.builtin_tools_disabled === false && value.image_generation === "DISABLED_BY_CONFIG" && value.startup_update_check === false)
+    && value.image_delivery === "EXPLICIT_CLI_IMAGE_ARGUMENTS"
+    && value.input_modality === "PAGE_IMAGES_WITH_OPTIONAL_TEXT" && value.image_input_token_limit_enforced === false
+    && hasCodexV2Policy({ ...value, runtime_profile: "CODEX_JOURNAL_CLI_V2" })
+    && Array.isArray(value.image_attachments) && value.image_attachments.length >= 1 && value.image_attachments.length <= 4
+    && value.image_attachments.every(image => record(image) && integer(image.page_number, 1) && hash(image.sha256)
+      && image.filename === `page-${image.page_number}.png` && image.mime_type === "image/png" && integer(image.bytes, 1)
+      && integer(image.width, 1) && image.width <= 2048 && integer(image.height, 1) && image.height <= 2048);
+}
 function validManifest(value: unknown): value is TransportDetail["contract"]["transport"] {
-  if (!record(value) || !hasCodexV2Policy(value) || value.schema_version !== "CODEX_PREPARED_REVIEW_CLI_V2"
-    || value.adapter_id !== "xrml-codex-prepared-review" || value.adapter_version !== "2"
+  if (!record(value) || !(visionManifest(value) || hasCodexV2Policy(value) && value.schema_version === "CODEX_PREPARED_REVIEW_CLI_V2" && value.adapter_version === "2")
+    || value.adapter_id !== "xrml-codex-prepared-review"
     || !text(value.model) || !text(value.reasoning_effort) || !record(value.runtime_identity)
     || !["launcher_sha256", "environment_sha256", "workspace_sha256"].every(key => hash(value.runtime_identity && (value.runtime_identity as Record<string, unknown>)[key]))
     || !["contract_sha256", "request_sha256", "stdin_sha256", "schema_sha256"].every(key => hash(value[key]))
@@ -39,24 +56,37 @@ function validManifest(value: unknown): value is TransportDetail["contract"]["tr
   return true;
 }
 function validPrepared(value: unknown, preparationId: string, preparationDigest?: string): value is TransportDetail["contract"]["prepared"] {
-  if (!record(value) || !["PREPARED_REVIEW_REQUEST_V1", "PREPARED_REVIEW_REQUEST_V2", "PREPARED_REVIEW_REQUEST_V3", "PREPARED_REVIEW_REQUEST_V4"].includes(String(value.schema_version))
+  if (!record(value) || !["PREPARED_REVIEW_REQUEST_V1", "PREPARED_REVIEW_REQUEST_V2", "PREPARED_REVIEW_REQUEST_V3", "PREPARED_REVIEW_REQUEST_V4", "PREPARED_REVIEW_REQUEST_V5"].includes(String(value.schema_version))
     || value.provider_name !== "codex_cli" || !text(value.model) || !hash(value.request_sha256) || !hash(value.contract_sha256)
     || !record(value.provider_request) || !integer(value.provider_request.max_output_tokens, 256) || value.provider_request.max_output_tokens > 8000
     || typeof value.provider_request.temperature !== "number" || !Number.isFinite(value.provider_request.temperature)
     || !record(value.packet) || !record(value.packet.source_preparation) || !Array.isArray(value.packet.evidence_spans)) return false;
   const source = value.packet.source_preparation;
+  const vision = value.schema_version === "PREPARED_REVIEW_REQUEST_V5" && value.packet.packet_version === "ai-review-packet-v6";
   if (source.preparation_id !== preparationId || !hash(source.preparation_sha256) || (preparationDigest && source.preparation_sha256 !== preparationDigest)
     || source.normalization !== "XRML_WHITESPACE_V1" || !record(source.selection) || !record(source.source)
-    || !integer(source.selection.start) || !integer(source.selection.end, 1) || !integer(source.selection.chars, 1)
+    || !integer(source.selection.start) || !integer(source.selection.end, vision ? 0 : 1) || !integer(source.selection.chars, vision ? 0 : 1)
     || source.selection.end - source.selection.start !== source.selection.chars || !hash(source.selection.sha256)
     || !text(source.source.run_id) || !text(source.source.paper_id) || !integer(source.source.source_chars, source.selection.end)
     || !value.packet.evidence_spans.length || !value.packet.evidence_spans.every(span => record(span) && typeof span.text === "string")) return false;
+  if (vision) {
+    if (!record(value.packet.vision_preparation) || !readVision(value.packet.vision_preparation.vision)) return false;
+    return Array.from(value.packet.evidence_spans.map(span => String(span.text)).filter(Boolean).join(" ")).length === source.selection.chars;
+  }
   return value.packet.evidence_spans.reduce((count, span) => count + Array.from(String(span.text)).length, 0) === source.selection.chars;
 }
 function validAuthority(value: unknown): value is TransportAuthority | null {
   return value === null || record(value) && text(value.authorization_id) && hash(value.record_sha256) && text(value.issuer_id) && text(value.policy_version)
     && date(value.granted_at) && date(value.expires_at) && (value.revoked_at === null || date(value.revoked_at))
     && ["NOT_YET_VALID", "WITHIN_VALIDITY_WINDOW", "EXPIRED", "REVOKED"].includes(String(value.validity));
+}
+function boundImages(prepared: TransportDetail["contract"]["prepared"], manifest: TransportDetail["contract"]["transport"]): boolean {
+  if (prepared.packet.packet_version !== "ai-review-packet-v6") return !visionSchema(manifest.schema_version);
+  if (!visionSchema(manifest.schema_version) || !record(prepared.packet.vision_preparation)) return false;
+  const vision = readVision(prepared.packet.vision_preparation.vision);
+  if (!vision) return false;
+  return same(manifest.image_attachments, vision.pages.map(page => ({ filename: `page-${page.page_number}.png`, page_number: page.page_number,
+    sha256: page.image_sha256, bytes: page.image_bytes, mime_type: page.mime_type, width: page.width, height: page.height })));
 }
 export function isCodexPaperV2(value: TransportDetail | null): boolean {
   return value?.contract.mode === "TRUSTED_PAPER_CLI" && value.contract.prepared.provider_name === "codex_cli" && validManifest(value.contract.transport);
@@ -67,8 +97,8 @@ export function readCodexPaperPreview(value: unknown, preparationId: string, lis
     || !text(value.actor_id) || value.execution_allowed !== false || typeof value.enabled !== "boolean" || !(value.reason === null || text(value.reason))) return null;
   if (!value.enabled) return value.prepared === null && value.manifest === null && value.binding_sha256 === null && value.input_origin === null ? value as CodexPaperPreview : null;
   if (value.reason !== null || !hash(value.binding_sha256) || !origin(value.input_origin) || !validPrepared(value.prepared, preparationId, value.preparation_digest)
-    || !validManifest(value.manifest) || value.manifest.model !== value.prepared.model || value.manifest.request_sha256 !== value.prepared.request_sha256
-    || value.manifest.stdin_sha256 !== value.prepared.request_sha256) return null;
+    || !validManifest(value.manifest) || !boundImages(value.prepared, value.manifest) || value.manifest.model !== value.prepared.model || value.manifest.request_sha256 !== value.prepared.request_sha256
+    || !visionSchema(value.manifest.schema_version) && value.manifest.stdin_sha256 !== value.prepared.request_sha256) return null;
   return value as CodexPaperPreview;
 }
 export function readCodexPaperStatus(value: unknown, selected: TransportDetail): CodexPaperStatus | null {
@@ -92,7 +122,7 @@ function readDetail(value: unknown, preparationId: string, requireProjection = t
   const contract = value.contract;
   if (contract.preparation_id !== preparationId || contract.mode !== "TRUSTED_PAPER_CLI" || !text(contract.execution_id) || !text(contract.actor_id)
     || !date(contract.created_at) || !origin(contract.input_origin) || !validPrepared(contract.prepared, preparationId) || !validManifest(contract.transport)
-    || contract.transport.model !== contract.prepared.model || contract.transport.request_sha256 !== contract.prepared.request_sha256
+    || !boundImages(contract.prepared, contract.transport) || contract.transport.model !== contract.prepared.model || contract.transport.request_sha256 !== contract.prepared.request_sha256
     || !record(contract.specification) || !hash(contract.specification.expected_preparation_digest)) return null;
   for (const event of value.events) {
     if (!record(event) || !integer(event.sequence) || !["READY", "APPROVED", "LEASED", "RUNNING", "RESULT_RECEIVED", "RESULT_SAVED", "FAILED", "INTERRUPTED", "CANCELLED", "REVOKED"].includes(String(event.state))

@@ -776,7 +776,7 @@ def _store_accepted_draft(
     provider_mode: str,
     provider_origin: str,
 ) -> dict[str, Any] | None:
-    if packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5"}:
+    if packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5", "ai-review-packet-v6"}:
         raise ValueError("review_range_receipt_only")
     validation = response.validation_result or {}
     if validation.get("status") != "accepted":

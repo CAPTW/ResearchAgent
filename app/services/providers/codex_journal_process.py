@@ -17,7 +17,7 @@ from typing import Any, Mapping
 
 from app.domain.journal_exchange import preserved_json
 from app.services.codex_cli_report_draft import CliExecResult
-from app.services.providers.base import ProviderError
+from app.services.providers.base import ProviderError, ProviderRequest
 from app.services.providers.codex_journal_job import WindowsJob
 from app.services.providers.codex_journal_plan import (
     MAX_FINAL_BYTES, MAX_STDERR_BYTES, MAX_STREAM_BYTES, argv, sha,
@@ -113,6 +113,27 @@ class CliRuntime:
             raise ValueError("journal_codex_runtime_changed") from None
         if preserved_json(self._identity()) != self._identity_json:
             raise ValueError("journal_codex_runtime_changed")
+
+    def run_vision(self, request: "ProviderRequest", schema: str, *, model: str, effort: str,
+                   timeout_seconds: float, profile: str = "CODEX_PAPER_VISION_CLI_V1") -> CliExecResult:
+        import base64
+        from app.services.providers.codex_vision_wire import split, argv, argv_v2, argv_v3, argv_v4, PROFILE, PROFILE_V2, PROFILE_V3, PROFILE_V4
+        if profile not in {PROFILE, PROFILE_V2, PROFILE_V3, PROFILE_V4}:
+            raise ValueError("journal_codex_profile_invalid")
+        vision_argv = {PROFILE: argv, PROFILE_V2: argv_v2, PROFILE_V3: argv_v3, PROFILE_V4: argv_v4}[profile]
+        stdin, pages = split(request)
+        self.verify()
+        self.workspace.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="paper-vision-", dir=self.workspace) as attempt:
+            root = Path(attempt)
+            if root.resolve().parent != self.workspace:
+                raise ValueError("journal_codex_runtime_changed")
+            (root / "output-schema.json").write_text(schema, encoding="utf-8", newline="")
+            for page in pages:
+                with (root / f"page-{page.page_number}.png").open("xb") as target:
+                    target.write(base64.b64decode(page.image_base64, validate=True))
+            return capture(vision_argv(self.launcher, str(root), model, effort, pages), stdin, root,
+                           dict(self.environment), timeout_seconds)
 
     def run(self, stdin: str, schema: str, *, model: str, effort: str, timeout_seconds: float,
             profile: str = "CODEX_JOURNAL_CLI_V1") -> CliExecResult:
@@ -218,7 +239,8 @@ def capture(command: list[str], stdin: str, cwd: Path, env: dict[str, str], time
             if len(raw) > MAX_FINAL_BYTES:
                 raise ProviderError("journal_codex_output_boundary")
             final = raw.decode("utf-8", errors="strict")
-        return CliExecResult(int(proc.returncode), buffers[0].decode("utf-8", errors="strict"), "", last_message=final)
+        return CliExecResult(int(proc.returncode), buffers[0].decode("utf-8", errors="strict"),
+                             buffers[1].decode("utf-8", errors="strict"), last_message=final)
     except (OSError, UnicodeError, subprocess.TimeoutExpired, RuntimeError):
         raise ProviderError("journal_codex_process_outcome_unknown") from None
     finally:

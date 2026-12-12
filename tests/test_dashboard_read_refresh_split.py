@@ -1,11 +1,30 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
 from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
 
 from app.db import bootstrap
 from app.repositories import ai_review_drafts, metadata_index, paper_reviews
 from app.services import topic_analytics, topic_dashboard
+
+
+@pytest.fixture
+def client(isolated_run_repo: dict, app_factory) -> Iterator[TestClient]:
+    # Whole-tree read checks must exclude independent executor WAL maintenance.
+    # app_factory already disables the separate topic scheduler.
+    with TestClient(app_factory(XRML_RUN_EXECUTOR_MODE="disabled")) as test_client:
+        yield test_client
+
+
+def test_dashboard_read_fixture_disables_independent_workers(client) -> None:
+    scheduler = client.app.state.topic_schedule_worker
+    executor = client.app.state.run_executor_worker
+    assert not scheduler.enabled and scheduler._thread is None
+    assert not executor.config.enabled and executor._thread is None
 
 
 def _hash_file(path: Path) -> str | None:

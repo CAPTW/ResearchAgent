@@ -292,6 +292,8 @@ def create_app(*, web_dist: Path | None = None, journal_codex_runtime: CodexJour
     from app.api.browser_collection import router as browser_collection_router
 
     app.include_router(browser_collection_router)
+    from app.api.browser_import import router as browser_import_router
+    app.include_router(browser_import_router)
     from app.api.saved_analyses import router as saved_analyses_router
 
     app.include_router(saved_analyses_router)

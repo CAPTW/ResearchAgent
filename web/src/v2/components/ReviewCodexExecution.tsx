@@ -97,12 +97,16 @@ function Workspace({ root, preparationId, listing, selected, disabled = false, o
     {busy ? <p role="status">Codex 검토 요청 확인 중</p> : null}
     {error ? <p role="alert">{error}</p> : null}{notice ? <p role="status">{notice}</p> : null}
     {!disabled && currentPreview ? !currentPreview.enabled ? <p role="status">{unavailable(currentPreview.reason)}</p> : scope && currentPreview.prepared && currentPreview.manifest ? <>
-      <p>전달할 범위: {scope.selection.start}–{scope.selection.end} · {scope.selection.chars}자 (Unicode 코드 포인트). 정규화된 저장 본문의 선택 범위입니다.</p>
+      {currentPreview.prepared.packet.packet_version === "ai-review-packet-v6"
+        ? <p>원본 페이지 이미지와 정상 텍스트 {scope.selection.chars}자를 함께 전달합니다. 전체 문서 검토 완료를 뜻하지 않습니다.</p>
+        : <p>전달할 범위: {scope.selection.start}–{scope.selection.end} · {scope.selection.chars}자 (Unicode 코드 포인트). 정규화된 저장 본문의 선택 범위입니다.</p>}
       <p>출처: {scope.source.run_id} · {scope.source.paper_id} · 정규화: {scope.normalization}</p>
       <details><summary>Codex 검토에 전달할 고정 본문</summary><pre tabIndex={0} aria-label="Codex 검토 고정 본문" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{currentPreview.prepared.packet.evidence_spans.map(span => span.text).join("\n")}</pre></details>
       <p>요청 모델: {currentPreview.prepared.model} · Codex CLI V2 · 공식 CLI의 ChatGPT 로그인 경로 요청</p>
       <p>요청 출력 토큰: {currentPreview.prepared.provider_request.max_output_tokens} · 온도: {currentPreview.prepared.provider_request.temperature}. 실제 강제 여부가 보장되지 않습니다.</p>
       <p>요청 재시도 0회 · 스트림 재시도 0회. 실제 내부 재시도·호출 횟수는 검증되지 않았습니다.</p>
+      {currentPreview.manifest.schema_version === "CODEX_PREPARED_REVIEW_VISION_CLI_V4"
+        ? <p>이미지 생성은 꺼져 있습니다. CLI의 로컬 이미지 열기 등 일부 내장 도구는 비활성화되지 않았으며, 도구 격리를 보장하지 않습니다.</p> : null}
       <p>{currentPreview.input_origin === "FIXTURE_SYNTHETIC" ? "합성 시험 자료 (FIXTURE_SYNTHETIC)" : "Provider 결과를 위한 요청 (PROVIDER_RESPONSE)"} · 미리보기는 실행 승인이 아닙니다.</p>
       <p className="local-report-id">입력·실행 조건 SHA-256: {currentPreview.binding_sha256}</p>
       {unknown ? <label htmlFor={unknownId}><input id={unknownId} type="checkbox" checked={acknowledged} disabled={blocked} style={{ width: "auto", display: "inline-block", marginRight: 8 }} onChange={e => acknowledge(e.target.checked)}/>이전 결과가 불명확하며 별도 요청이 중복 호출·비용을 만들 수 있음을 확인했습니다.</label> : null}

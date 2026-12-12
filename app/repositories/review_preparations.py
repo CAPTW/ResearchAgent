@@ -5,7 +5,7 @@ import sqlite3
 from typing import Any, Callable
 
 from app.db.bootstrap import connect_metadata_index
-from app.domain import review_preparation as domain
+from app.domain import review_preparation as domain, review_vision as vision
 from app.repositories.files import iso_now_utc
 
 
@@ -40,12 +40,16 @@ def _scope(topic: str, version: str, occurrences: list[tuple[str, str]]) -> tupl
 def _read(row: sqlite3.Row) -> dict[str, Any]:
     try:
         payload = json.loads(row["payload_json"])
-        request_type = domain.DocumentPrepare if isinstance(payload, dict) and payload.get("schema_version") == domain.DOCUMENT_SCHEMA else domain.Prepare
+        request_type = (vision.Prepare if isinstance(payload, dict) and payload.get("schema_version") == vision.SCHEMA
+                        else domain.DocumentPrepare if isinstance(payload, dict) and payload.get("schema_version") == domain.DOCUMENT_SCHEMA else domain.Prepare)
         body = request_type.model_validate_json(row["request_json"], strict=True)
-        value = domain.validate(payload, body)
+        value = vision.validate(payload, body) if isinstance(body, vision.Prepare) else domain.validate(payload, body)
+        source = value["source"]
+        if not isinstance(source, dict):
+            raise ValueError()
         if (domain.sha(domain.encoded(value)) != row["payload_sha256"]
                 or any(value[key] != row[key] for key in ("preparation_id", "topic_id", "paper_version_id", "actor_id"))
-                or value["source"]["run_id"] != row["run_id"] or value["source"]["paper_id"] != row["paper_id"]
+                or source["run_id"] != row["run_id"] or source["paper_id"] != row["paper_id"]
                 or body.request_id != row["request_id"]):
             raise ValueError()
         return value
@@ -53,7 +57,7 @@ def _read(row: sqlite3.Row) -> dict[str, Any]:
         raise ValueError("review_preparation_integrity_invalid") from None
 
 
-def _replay(c: sqlite3.Connection, topic: str, version: str, actor: str, body: domain.Prepare,
+def _replay(c: sqlite3.Connection, topic: str, version: str, actor: str, body: domain.Prepare | vision.Prepare,
             occurrences: list[tuple[str, str]]) -> dict[str, Any] | None:
     if not occurrences or not _exists(c):
         return None
@@ -66,6 +70,34 @@ def _replay(c: sqlite3.Connection, topic: str, version: str, actor: str, body: d
     if json.loads(row["request_json"]) != body.model_dump():
         raise ValueError("review_preparation_request_conflict")
     return value
+
+
+def vision_replay(topic: str, version: str, actor: str, body: vision.Prepare,
+                  occurrences: list[tuple[str, str]]) -> dict[str, Any] | None:
+    with closing(connect_metadata_index(read_only=True)) as c:
+        c.execute("BEGIN")
+        return _replay(c, topic, version, actor, body, occurrences)
+
+
+def save_vision(topic: str, version: str, actor: str, body: vision.Prepare,
+                occurrences: list[tuple[str, str]], value: dict[str, Any]) -> dict[str, Any]:
+    value = vision.validate(value, body)
+    if ((body.run_id, body.paper_id) not in occurrences
+            or (value["topic_id"], value["paper_version_id"], value["actor_id"]) != (topic, version, actor)):
+        raise ValueError("review_vision_integrity_invalid")
+    with closing(connect_metadata_index()) as c, c:
+        c.execute("BEGIN IMMEDIATE")
+        _initialize(c)
+        replay = _replay(c, topic, version, actor, body, occurrences)
+        if replay is not None:
+            return replay
+        payload = domain.encoded(value)
+        c.execute("""INSERT INTO paper_review_preparations
+            (preparation_id,topic_id,paper_version_id,actor_id,request_id,run_id,paper_id,request_json,payload_json,payload_sha256)
+            VALUES (?,?,?,?,?,?,?,?,?,?)""", (value["preparation_id"], topic, version, actor, body.request_id,
+            body.run_id, body.paper_id, domain.encoded(body.model_dump()), payload, domain.sha(payload)))
+        checkpoint("after_insert")
+        return value
 
 
 def save(topic: str, version: str, actor: str, body: domain.Prepare, occurrences: list[tuple[str, str]],

@@ -5772,6 +5772,12 @@ export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T>
   return (await checkedResponse(path, init)).json() as Promise<T>;
 }
 
+export async function fetchPagePng(path: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const response = await checkedResponse(path, { signal, cache: "no-store", redirect: "error" });
+  if (response.headers.get("content-type") !== "image/png") throw new Error("페이지 이미지 형식 오류");
+  return response.arrayBuffer();
+}
+
 /** Preserve server JSON number spelling and Unicode when exporting hashed records. */
 export async function fetchText(path: string, init?: RequestInit): Promise<string> {
   return (await checkedResponse(path, { ...init, cache: "no-store" })).text();

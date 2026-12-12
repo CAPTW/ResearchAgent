@@ -19,6 +19,7 @@ without anything failing:
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from pathlib import Path, PurePosixPath
@@ -39,6 +40,25 @@ BASE_COMMIT = "d0cd79647d0cc9ff30466e78b8358840999797d7"
 MAINTAINED_INTERNAL_DOCUMENTS = frozenset({
     "docs/roadmap/current-local-status.md", "docs/roadmap/model-connections.md",
 })
+# These records postdate BASE_COMMIT. Pin their original byte sizes and SHA-256
+# digests independently of the policy and the current working tree.
+REVIEW_RECORD_PINS: dict[str, tuple[int, str]] = {
+    "docs/roadmap/pdf-text-character-integrity-20261204.md": (
+        5769, "3f5d5ad82eda550053ef0c0fdf2b3ec52f6ec7eec73282280d63db4cebb611c5",
+    ),
+    "docs/roadmap/vision-live-trial-20261211.md": (
+        3949, "3766e061ce261199afc086c57d887642de51b935b77fd88fab0ca1ddea52245b",
+    ),
+    "docs/roadmap/vision-review-20261211.md": (
+        6624, "a3781dbaa787daedffe66b522a7ccc143cbfa117af7b14a154b27f194df95441",
+    ),
+    "docs/roadmap/vision-v3-failure-v4-20261211.md": (
+        6338, "a7a0b43b3eaae53b9ff865943c4d14d516d7bfb8538c173f3952d033c2d567cf",
+    ),
+    "docs/roadmap/vision-warning-replay-20261211.md": (
+        5454, "30c1945a0bc1b3c3603a520ce4d0b31e83873ce892f0fba3acf6120d8041bc1e",
+    ),
+}
 # Owner-provided destination and observed run/build evidence, not invented hosts.
 # Keep additions per document and exact URL; a broad host exemption hides errors.
 REVIEWED_PUBLIC_LINK_ADDITIONS = {
@@ -156,7 +176,30 @@ class TestFinalDisposition:
         assert not re.search(r"\b20\d\d-\d\d-\d\dT\d\d:", raw), "a wall-clock stamp reached the policy"
 
 
+def _retained_document_matches(path: str) -> bool:
+    if path not in REVIEW_RECORD_PINS:
+        return retained_document_bytes_match(REPO, BASE_COMMIT, path)
+    source = REPO / path
+    if source.is_symlink() or not source.is_file():
+        return False
+    raw = source.read_bytes()
+    return (len(raw), hashlib.sha256(raw).hexdigest()) == REVIEW_RECORD_PINS[path]
+
+
 class TestDClassInternalHistorical:
+    @pytest.mark.parametrize("path", sorted(REVIEW_RECORD_PINS))
+    def test_review_record_is_internal_and_excluded_from_distribution(
+        self, path: str, policy, source_context
+    ) -> None:
+        assert policy.documents[path] == "INTERNAL_HISTORICAL"
+        assert policy.dispositions[path] == "internal_historical_final"
+        assert policy.reason_codes[path] == "private_development_evidence_and_machine_paths_preserved_locally"
+        assert path not in policy.shipping_documents()
+        if source_context.is_public:
+            source_context.assert_excluded([path])
+        else:
+            assert path in source_context.paths
+
     def test_internal_documents_are_preserved_or_excluded(self, policy, source_context) -> None:
         present = set(source_context.paths)
         internal = [p for p, r in policy.documents.items() if r == "INTERNAL_HISTORICAL"]
@@ -171,11 +214,13 @@ class TestDClassInternalHistorical:
         """Preserve old evidence and the separately pinned operational revision."""
         internal = sorted(p for p, r in policy.documents.items() if r == "INTERNAL_HISTORICAL")
         assert MAINTAINED_INTERNAL_DOCUMENTS <= set(internal)
+        assert REVIEW_RECORD_PINS.keys() <= set(internal)
+        assert MAINTAINED_INTERNAL_DOCUMENTS.isdisjoint(REVIEW_RECORD_PINS)
         if source_context.is_public:
             source_context.assert_excluded(internal)
             return
         changed = [path for path in internal if path not in MAINTAINED_INTERNAL_DOCUMENTS
-                   and not retained_document_bytes_match(REPO, BASE_COMMIT, path)]
+                   and not _retained_document_matches(path)]
         assert changed == [], f"internal historical documents were edited: {changed[:5]}"
 
     def test_audit_and_milestone_families_are_internal(self, policy) -> None:

@@ -26,6 +26,8 @@ def build_plan(contract: dict[str, Any], *, runtime_identity: dict[str, Any], re
                timeout_seconds: float) -> tuple[str, str, dict[str, Any]]:
     try:
         frozen = prepared_review.validate_contract(contract)
+        if frozen["schema_version"] == prepared_review.VISION_SCHEMA:
+            raise ValueError("paper_codex_vision_profile_required")
         if (type(timeout_seconds) not in {int, float} or not math.isfinite(timeout_seconds)
                 or not 0 < timeout_seconds <= 120
                 or reasoning_effort not in {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}

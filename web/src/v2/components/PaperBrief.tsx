@@ -33,6 +33,10 @@ export function PaperBriefStructuredValue({ value }: { value: unknown }) {
 }
 
 export function PaperBriefInputScope({ scope, extraction, preparation }: Pick<Props, "scope" | "extraction" | "preparation">) {
+  if (object(scope) && scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V3") return <div className="paper-brief-scope" aria-label="브리프 입력 범위">
+    <p>보존 입력: 원본 페이지 이미지와 사용 가능한 추출 텍스트</p>
+    <p>원본 {String(scope.document_page_count)}페이지 중 {Array.isArray(scope.selected_page_numbers) ? scope.selected_page_numbers.join(", ") : "미확인"}페이지. 전체 문서 검토 완료를 뜻하지 않습니다.</p>
+  </div>;
   const knownScope = object(scope) && ["AI_REVIEW_INPUT_SCOPE_V1", "AI_REVIEW_INPUT_SCOPE_V2"].includes(String(scope.schema_version)) ? scope : null;
   const source = knownScope && object(knownScope.source) ? knownScope.source : {};
   const chars = source.preserved_text_chars, covered = knownScope?.covered_stored_chars;

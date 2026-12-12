@@ -18,7 +18,7 @@ import { isAnthropicNativeV2 } from "../../lib/reviewAnthropicNative";
 import { ReviewAnthropicNative } from "./ReviewAnthropicNative";
 import { PaperApproval } from "./PaperApproval";
 
-type Props = { root: string; id: string; onOpenReceipt?: (receiptId: string) => void };
+type Props = { root: string; id: string; visionOnly?: boolean; onOpenReceipt?: (receiptId: string) => void };
 type Pending = { kind: "local"; id: string; body: TransportControl }
   | { kind: "offline_prepare"; body: OfflineTransportPrepare }
   | { kind: "offline_approve"; id: string; body: OfflineTransportApproval }
@@ -56,7 +56,7 @@ const openRecordLabel = (mode: TransportDetail["contract"]["mode"]) =>
   mode === "OFFLINE_SYNTHETIC_TRANSPORT" ? "오프라인 시험 기록 열기" : `${transportName(mode)} 실행 기록 열기`;
 const switchLabel = (value: boolean | undefined) => value === true ? "사용" : value === false ? "사용 안 함" : "미기록";
 
-function Workspace({ root, preparationId, onOpenReceipt }: { root: string; preparationId: string; onOpenReceipt?: Props["onOpenReceipt"] }) {
+function Workspace({ root, preparationId, onOpenReceipt, visionOnly = false }: { root: string; preparationId: string; visionOnly?: boolean; onOpenReceipt?: Props["onOpenReceipt"] }) {
   const { preferences } = useOptionalAppearance();
   const unknownId = useId();
   const alive = useRef(true), locked = useRef(false), readVersion = useRef(0), selectedId = useRef<string | null>(null);
@@ -90,7 +90,7 @@ function Workspace({ root, preparationId, onOpenReceipt }: { root: string; prepa
   const mayControl = (action: TransportControl["action"]) => readable && !busy && (!providerPending || recoveryWhilePending) && listing.capabilities[action];
   const date = (value: string) => formatTimestamp(value, preferences.timeFormat, "ko-KR");
   const deadline = selected?.current.deadline ? Date.parse(selected.current.deadline) : NaN;
-  const offlineAvailable = readable && listing.offline?.enabled === true && listing.offline.mode === "OFFLINE_SYNTHETIC_TRANSPORT";
+  const offlineAvailable = !visionOnly && readable && listing.offline?.enabled === true && listing.offline.mode === "OFFLINE_SYNTHETIC_TRANSPORT";
   const offlineEligible = selected?.contract.mode === "OFFLINE_SYNTHETIC_TRANSPORT" && selected.offline_eligible === true && typeof selected.contract_sha256 === "string" && /^[a-f0-9]{64}$/.test(selected.contract_sha256);
   const mayOffline = offlineAvailable && offlineEligible && !busy && !providerPending && !codexPending && !approvalPending;
   const unknown = !!listing?.outcome_unknown_pending || !!selected?.current.outcome_unknown;
@@ -213,7 +213,7 @@ function Workspace({ root, preparationId, onOpenReceipt }: { root: string; prepa
     </> : null}
     <ReviewCodexExecution root={root} preparationId={preparationId} listing={listing} selected={selected}
       disabled={loading || saving || approvalBusy || approvalPending || anthropicBusy || anthropicPending || nativeBusy || nativePending || pending !== null || !!readError} onBusy={setCodexBusy} onPending={setCodexPending} onUpdated={updated}/>
-    <ReviewAnthropicExecution root={root} preparationId={preparationId} listing={listing} selected={selected}
+    {!visionOnly ? <><ReviewAnthropicExecution root={root} preparationId={preparationId} listing={listing} selected={selected}
       disabled={loading || saving || approvalBusy || approvalPending || codexBusy || codexPending || nativeBusy || nativePending || pending !== null || !!readError && !anthropicPending}
       onBusy={value => { anthropicLock.current = value; setAnthropicBusy(value); }} onPending={(value, identity) => {
         const id = value ? identity ?? null : null;
@@ -224,7 +224,7 @@ function Workspace({ root, preparationId, onOpenReceipt }: { root: string; prepa
       onBusy={value => { nativeLock.current = value; setNativeBusy(value); }} onPending={(value, identity) => {
         const id = value ? identity ?? null : null;
         nativePendingLock.current = value; nativePendingIdentity.current = id; setNativePending(value); setNativePendingId(id);
-      }} onUpdated={updated}/>
+      }} onUpdated={updated}/></> : null}
     {selected && isCodexPaperV2(selected) ? <PaperApproval root={root} selected={selected}
       disabled={loading || saving || codexBusy || codexPending || anthropicBusy || anthropicPending || nativeBusy || nativePending || pending !== null || !!readError}
       onBusy={setApprovalBusy} onPending={setApprovalPending} onUpdated={updated}/> : null}
@@ -307,8 +307,8 @@ function Workspace({ root, preparationId, onOpenReceipt }: { root: string; prepa
     </section> : null}
   </section>;
 }
-function Panel({ root, id, onOpenReceipt }: Props) {
+function Panel({ root, id, onOpenReceipt, visionOnly }: Props) {
   const [opened, setOpened] = useState(false);
-  return <details onToggle={event => { if (event.currentTarget.open) setOpened(true); }}><summary>검토 실행 조건·이력</summary>{opened ? <Workspace root={transportRoot(root, id)} preparationId={id} onOpenReceipt={onOpenReceipt}/> : null}</details>;
+  return <details onToggle={event => { if (event.currentTarget.open) setOpened(true); }}><summary>검토 실행 조건·이력</summary>{opened ? <Workspace visionOnly={visionOnly} root={transportRoot(root, id)} preparationId={id} onOpenReceipt={onOpenReceipt}/> : null}</details>;
 }
 export function ReviewTransport(props: Props) { return <Panel key={JSON.stringify([props.root, props.id])} {...props}/>; }

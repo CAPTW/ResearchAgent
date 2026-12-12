@@ -19,7 +19,7 @@ export type TransportDetail = {
     prepared: {
       provider_name: string; model: string; request_sha256: string; contract_sha256: string;
       provider_request: { max_output_tokens: number; temperature: number; [key: string]: unknown };
-      packet: {
+      packet: { packet_version?: string; vision_preparation?: unknown;
         source_preparation: {
           preparation_id: string; selection: { start: number; end: number; chars: number; sha256: string };
           source: { run_id: string; paper_id: string; artifact_ref: string; source_chars: number }; normalization: string;

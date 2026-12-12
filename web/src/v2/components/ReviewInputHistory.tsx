@@ -1,3 +1,4 @@
+import { VisionPages } from "./PaperVisionPreparation";
 import { useEffect, useRef, useState } from "react";
 import { getReviewInput, getReviewInputs, type ReviewInputDetail, type ReviewInputList, type ReviewInputScope } from "../paperBankApi";
 import type { FrozenReviewInput, JournalReviewInput, ReviewInputSelection } from "../../lib/localSynthesis";
@@ -20,10 +21,15 @@ const origins: Record<string, string> = {
 };
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
-const preparedPacket = (packet: Record<string, unknown>) => packet.packet_version === "ai-review-packet-v3" || packet.packet_version === "ai-review-packet-v4" || packet.packet_version === "ai-review-packet-v5";
-const savedResearchContext = (preparation: unknown) => object(preparation) && ["REVIEW_PREPARATION_BINDING_V2", "REVIEW_PREPARATION_BINDING_V3"].includes(String(preparation.schema_version)) ? preparation.context : undefined;
+const preparedPacket = (packet: Record<string, unknown>) => packet.packet_version === "ai-review-packet-v3" || packet.packet_version === "ai-review-packet-v4" || packet.packet_version === "ai-review-packet-v5" || packet.packet_version === "ai-review-packet-v6";
+const savedResearchContext = (preparation: unknown) => object(preparation) && ["REVIEW_PREPARATION_BINDING_V2", "REVIEW_PREPARATION_BINDING_V3", "REVIEW_PREPARATION_BINDING_V4"].includes(String(preparation.schema_version)) ? preparation.context : undefined;
 function Scope({ value }: { value: { input_origin: string; input_scope: ReviewInputScope } }) {
   const scope = value.input_scope, length = scope.source?.preserved_text_chars, covered = scope.covered_stored_chars;
+  if (scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V3") return <div className="review-input-scope">
+    <p>{origins[value.input_origin] ?? "입력 출처 미확인"}</p>
+    <p>원본 PDF {scope.document_page_count}페이지 중 {scope.selected_page_numbers?.join(", ")}페이지 · 정상 추출 텍스트 {length ?? 0}자</p>
+    <p>이미지 입력이 포함된 기록입니다. 이미지 전달과 실제 판독·과학적 타당성·전체 문서 검토 완료는 구분합니다.</p>
+  </div>;
   const prepared = scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V2";
   return <div className="review-input-scope">
     <p>{origins[value.input_origin] ?? "입력 출처 미확인"}</p>
@@ -45,17 +51,36 @@ const quantity = (value: unknown, unit: string) => count(value) ? `${value}${uni
 const digest = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/i.test(value) ? value : "미확인";
 const name = (value: unknown) => typeof value === "string" && value.trim() ? value : "미확인";
 const truncation = (value: unknown) => value === "TRUNCATED" ? "잘림 확인" : value === "NOT_OBSERVED" ? "잘림 관측 없음" : "미확인";
+function CompletionDiagnostics({ value }: { value: unknown }) {
+  if (!object(value) || !["PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1", "PREPARED_REVIEW_VISION_CAPTURE_SUMMARY_V1"].includes(String(value.schema_version))) return null;
+  if (!Array.isArray(value.diagnostics) || !["COMPLETED", "COMPLETED_WITH_WARNINGS"].includes(String(value.completion_status))
+    || !["LIVE_CAPTURE", "PRESERVED_CAPTURE_REASSESSMENT"].includes(String(value.evaluation_origin))
+    || (value.completion_status === "COMPLETED_WITH_WARNINGS") !== (value.diagnostics.length > 0)
+    || !value.diagnostics.every(item => object(item) && item.severity === "WARNING" && typeof item.message === "string" && item.message.trim())) {
+    return <p role="alert">보존된 CLI 진단을 확인할 수 없습니다.</p>;
+  }
+  return <section aria-label="보존된 CLI 완료 진단" style={prose}>
+    <p>{value.completion_status === "COMPLETED_WITH_WARNINGS" ? "CLI 응답 완료 · 경고 있음" : "CLI 응답 완료"}</p>
+    <p>{value.evaluation_origin === "PRESERVED_CAPTURE_REASSESSMENT" ? "보존된 응답의 재평가입니다. 새 Provider 호출이 아닙니다." : "실행에서 보존된 응답의 판정입니다."}</p>
+    {value.diagnostics.map((item, index) => object(item) && typeof item.message === "string"
+      ? <div key={index}>
+        <small>{[item.severity, item.code, item.phase].filter(v => typeof v === "string").join(" · ")}</small>
+        <p>보존된 경고: {item.message}</p>
+      </div> : <p key={index} role="alert">경고 항목을 확인할 수 없습니다.</p>)}
+    <p>실제 모델 신원·과학적 타당성·사람의 채택은 확인되지 않았습니다.</p>
+  </section>;
+}
 function ExecutionProvenance({ value }: { value: unknown }) {
   if (value === undefined) return null;
   if (!object(value)) return <p>보존된 실행 요청·응답 출처를 해석할 수 없습니다.</p>;
   const summary = value.schema_version === "PREPARED_REVIEW_RESULT_SUMMARY_V1";
-  const version = value.schema_version === "PREPARED_REVIEW_RESULT_V1" ? "V1" : value.schema_version === "PREPARED_REVIEW_RESULT_V2" ? "V2" : value.schema_version === "PREPARED_REVIEW_RESULT_V3" ? "V3" : value.schema_version === "PREPARED_REVIEW_RESULT_V4" ? "V4" : null;
+  const version = value.schema_version === "PREPARED_REVIEW_RESULT_V1" ? "V1" : value.schema_version === "PREPARED_REVIEW_RESULT_V2" ? "V2" : value.schema_version === "PREPARED_REVIEW_RESULT_V3" ? "V3" : value.schema_version === "PREPARED_REVIEW_RESULT_V4" ? "V4" : value.schema_version === "PREPARED_REVIEW_RESULT_V5" ? "V5" : null;
   const full = version !== null;
   const requested = summary ? value.requested : value.contract;
   const reported = summary ? value.reported : value.response;
   if ((!summary && !full) || !object(requested) || !object(reported)
       || (full && (requested.schema_version !== `PREPARED_REVIEW_REQUEST_${version}`
-        || !object(requested.provider_request) || requested.provider_request.schema_name !== `PREPARED_PAPER_REVIEW_DRAFT_${version === "V4" ? "V3" : version}`))) {
+        || !object(requested.provider_request) || requested.provider_request.schema_name !== `PREPARED_PAPER_REVIEW_DRAFT_${version === "V5" ? "V4" : version === "V4" ? "V3" : version}`))) {
     return <p>보존된 실행 요청·응답 출처를 해석할 수 없습니다.</p>;
   }
   const legacyBodyResultMismatch = (version === "V1" || version === "V2")
@@ -81,6 +106,12 @@ function ExecutionProvenance({ value }: { value: unknown }) {
   </details>;
 }
 function PreparationProvenance({ value }: { value: unknown }) {
+  if (object(value) && value.schema_version === "REVIEW_PREPARATION_BINDING_V4" && object(value.source) && object(value.vision)) return <section aria-label="보존된 페이지 이미지 출처">
+    <h5>고정한 원본 페이지의 출처</h5><p>준비 기록: {name(value.preparation_id)}</p>
+    <p>원본 PDF SHA-256: {digest(value.source.artifact_sha256)}</p>
+    <p>페이지·이미지·정상 텍스트 SHA-256: {digest(value.vision.source_visual_sha256)}</p>
+    <p>추출 텍스트의 빈 부분은 이미지 근거와 구분합니다. Journal의 해석 초안은 보존된 리뷰를 이용하며 페이지 이미지를 새 모델에 다시 전달한 것으로 간주하지 않습니다.</p>
+  </section>;
   if (!object(value) || (value.schema_version !== "REVIEW_PREPARATION_BINDING_V1" && value.schema_version !== "REVIEW_PREPARATION_BINDING_V2" && value.schema_version !== "REVIEW_PREPARATION_BINDING_V3")) return <p>보존된 준비 구간 출처: 미확인</p>;
   const source = object(value.source) ? value.source : {}, selection = object(value.selection) ? value.selection : {};
   return <section aria-label="보존된 준비 구간 출처">
@@ -165,6 +196,7 @@ export function PreservedReviewContext({ receiptId, inputOrigin, scope, extracti
     <p>당시 저장된 해석·제안입니다. 인용할 원문 사실이나 독립적으로 검증된 과학적 결론으로 취급하지 않습니다.</p>
     {inputOrigin === "FIXTURE_SYNTHETIC" ? <p>합성 연결 시험의 작성 결과입니다. 연구 품질·신규성·신뢰도는 미평가입니다.</p> : null}
     <p>당시 검토 결과 상태: {status || "미확인"}. 이 저장 상태는 사람의 저널 채택이나 과학적 타당성 검증을 뜻하지 않습니다.</p>
+    <CompletionDiagnostics value={validation?.execution}/>
     <ExecutionProvenance value={validation?.prepared_execution}/>
     <details><summary>당시 형식·근거 연결 검사 기록</summary>{validation ? <pre style={prose}>{JSON.stringify(validation,null,2)}</pre> : <p>검사 기록 미확인</p>}</details>
     <details><summary>과거 검토 결과 원문(JSON)</summary><pre style={prose}>{JSON.stringify(result, null, 2)}</pre></details>
@@ -186,8 +218,9 @@ export function JournalReviewInputContext({ value }: { value: JournalReviewInput
   return <section><p className="journal-preserved-text">이번 보고서의 선택 구간: {value.selected_component_ids.join(", ")}</p><PreservedReviewContext receiptId={value.receipt_id} inputOrigin={value.input_origin} scope={value.input_scope} extraction={value.source_extraction} preparation={value.source_preparation} result={value.review_result} status={value.status} validation={value.validation}/></section>;
 }
 function reportComponents(packet: Record<string, unknown>): string[] {
-  if (!object(packet.input_scope) || !((packet.packet_version === "ai-review-packet-v2" && packet.input_scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V1") || (preparedPacket(packet) && packet.input_scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V2")) || !Array.isArray(packet.input_scope.components)) return [];
-  return [...new Set(packet.input_scope.components.filter(object).filter(component => typeof component.json_pointer === "string" && component.json_pointer.startsWith("/") && count(component.chars) && component.chars > 0).map(component => component.json_pointer as string))].sort();
+  const vision = packet.packet_version === "ai-review-packet-v6" && object(packet.input_scope) && packet.input_scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V3";
+  if (!object(packet.input_scope) || !(vision || (packet.packet_version === "ai-review-packet-v2" && packet.input_scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V1") || (preparedPacket(packet) && packet.input_scope.schema_version === "AI_REVIEW_INPUT_SCOPE_V2")) || !Array.isArray(packet.input_scope.components)) return [];
+  return [...new Set(packet.input_scope.components.filter(object).filter(component => typeof component.json_pointer === "string" && component.json_pointer.startsWith("/") && count(component.chars) && (component.chars > 0 || vision && component.mapping === "page_image")).map(component => component.json_pointer as string))].sort();
 }
 function Receipt({ topicId, paperVersionId, receiptId, onSelectForReport, selectedReportReceiptId, reportSelectionDisabledReason, openReceipt }: Props & { receiptId: string }) {
   const { preferences } = useOptionalAppearance();
@@ -218,10 +251,12 @@ function Receipt({ topicId, paperVersionId, receiptId, onSelectForReport, select
       </div> : null}
       <p>저장 시각: {formatTimestamp(value.recorded_at, preferences.timeFormat, "ko-KR")}</p>
       <Scope value={value}/>
+      {object(value.packet.vision_preparation) ? <VisionPages value={value.packet.vision_preparation.vision}/> : null}
       <SavedReviewResearchContext value={savedResearchContext(value.packet.source_preparation)}/>
       {preparedPacket(value.packet) ? <PreparationProvenance value={value.packet.source_preparation}/> : <Extraction value={value.packet.source_extraction}/>}
       {preparedPacket(value.packet) ? <p>고정한 준비 구간과 출처 정보를 보존했습니다. 선택하지 않은 원래 본문을 현재 파일에서 추가하지 않습니다.</p> : <p>선택 발췌의 12,000자 기본 한도는 별도로 포함된 초록·근거 발췌·기존 검토와 메타데이터까지 제한하지 않습니다. 아래 전체 입력에서 함께 보존된 문맥을 확인할 수 있습니다.</p>}
       <p>형식·근거 연결 검사: {value.validation_status}. 검사 상태는 내용의 과학적 타당성이나 전세계 신규성의 증명이 아닙니다.</p>
+      <CompletionDiagnostics value={value.validation?.execution}/>
       <ExecutionProvenance value={value.validation?.prepared_execution}/>
       {value.validation ? <details><summary>당시 형식·근거 연결 검사 기록</summary><pre tabIndex={0} style={prose}>{JSON.stringify(value.validation, null, 2)}</pre></details> : null}
       {!preparedPacket(value.packet) || excerpts.length ? <><h5>선택된 텍스트 발췌</h5>

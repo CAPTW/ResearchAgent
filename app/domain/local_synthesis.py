@@ -8,6 +8,8 @@ from app.domain.temporal_memory import Member, canonical_json, digest, normalize
 
 SCHEMA = "LOCAL_EVIDENCE_SYNTHESIS_V1"
 REVIEW_SCHEMA = "LOCAL_EVIDENCE_SYNTHESIS_V2"
+VISION_SCHEMA = "LOCAL_EVIDENCE_SYNTHESIS_V3"
+MAX_VISION_INPUT_BYTES = 32 * 1024 * 1024
 PIPELINE = "LOCAL_EXTRACTIVE_V1"
 MAX_PAPERS = 100
 MAX_INPUT_BYTES = 2_000_000
@@ -48,10 +50,11 @@ def freeze(topic_id: str, profile: dict[str, Any], catalog: list[dict[str, Any]]
                            member=asdict(normalized_member(membership[identity]))))
         if review_inputs and identity in review_inputs:
             papers[-1]["review_input"] = review_inputs[identity]
-    value = dict(schema_version=REVIEW_SCHEMA if review_inputs else SCHEMA, topic_id=topic_id, topic_label=str(profile.get("title") or profile.get("topic") or topic_id),
+    visual = bool(review_inputs and any(value.get("schema_version") == "FROZEN_REVIEW_INPUT_V2" for value in review_inputs.values()))
+    value = dict(schema_version=VISION_SCHEMA if visual else REVIEW_SCHEMA if review_inputs else SCHEMA, topic_id=topic_id, topic_label=str(profile.get("title") or profile.get("topic") or topic_id),
                  source_snapshot_id=snapshot_id, papers=papers, plan=dict(PLAN))
     validate_inputs(value)
-    if len(encoded(value, value).encode("utf-8")) > MAX_INPUT_BYTES:
+    if len(encoded(value, value).encode("utf-8")) > (MAX_VISION_INPUT_BYTES if visual else MAX_INPUT_BYTES):
         raise ValueError("synthesis_input_too_large")
     return value
 
@@ -62,7 +65,7 @@ def identity(inputs: dict[str, Any]) -> str:
 
 
 def encoded(value: Any, inputs: dict[str, Any]) -> str:
-    if inputs.get("schema_version") == REVIEW_SCHEMA:
+    if inputs.get("schema_version") in {REVIEW_SCHEMA, VISION_SCHEMA}:
         from app.domain.journal_exchange import preserved_json
         return preserved_json(value)
     return canonical_json(value)
@@ -76,19 +79,23 @@ def checkpoint_digest(value: Any, inputs: dict[str, Any]) -> str:
 
 def validate_inputs(inputs: dict[str, Any]) -> None:
     """V2 preserves original receipt codepoints alongside legacy identity hashes."""
-    from app.domain.journal_review_input import validate_frozen
+    from app.domain.journal_review_input import checked_input
     has_review = False
+    has_visual = False
     for paper in inputs["papers"]:
         if "review_input" in paper:
             has_review = True
             try:
-                frozen = validate_frozen(paper["review_input"])
+                frozen = checked_input(paper["review_input"])
             except ValueError:
                 raise ValueError("synthesis_integrity_invalid") from None
+            has_visual |= frozen["schema_version"] == "FROZEN_REVIEW_INPUT_V2"
             if frozen["receipt"]["topic_id"] != inputs["topic_id"]:
                 raise ValueError("synthesis_integrity_invalid")
-    if (has_review and inputs.get("schema_version") != REVIEW_SCHEMA
-            or inputs.get("schema_version") == REVIEW_SCHEMA and not has_review):
+    if has_visual != (inputs.get("schema_version") == VISION_SCHEMA):
+        raise ValueError("synthesis_integrity_invalid")
+    if (has_review and inputs.get("schema_version") not in {REVIEW_SCHEMA, VISION_SCHEMA}
+            or inputs.get("schema_version") in {REVIEW_SCHEMA, VISION_SCHEMA} and not has_review):
         raise ValueError("synthesis_integrity_invalid")
 
 
@@ -138,7 +145,7 @@ def candidate(inputs: dict[str, Any], extracts: list[dict[str, Any]]) -> dict[st
 
 
 def step(inputs: dict[str, Any], previous: list[dict[str, Any]]) -> dict[str, Any]:
-    if inputs.get("schema_version") not in {SCHEMA, REVIEW_SCHEMA} or inputs.get("plan") != PLAN:
+    if inputs.get("schema_version") not in {SCHEMA, REVIEW_SCHEMA, VISION_SCHEMA} or inputs.get("plan") != PLAN:
         raise ValueError("synthesis_pipeline_unavailable")
     validate_inputs(inputs)
     index = len(previous)

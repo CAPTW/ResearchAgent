@@ -6,10 +6,12 @@ from typing import Any
 
 from app.db.bootstrap import connect_metadata_index
 from app.domain import journal_review as domain
+from app.domain import journal_review_input
 from app.domain.journal_exchange import preserved_json, sha
 from app.domain.temporal_memory import digest
 from app.repositories import journal_candidates
 from app.repositories.files import iso_now_utc
+from app.repositories.synthesis_reports import _candidate
 
 
 def checkpoint(phase: str) -> None:
@@ -81,27 +83,41 @@ def overview(topic: str, page: int = 1, limit: int = 10) -> dict[str, Any]:
         raise ValueError("pagination_invalid")
     with closing(connect_metadata_index(read_only=True)) as c:
         c.execute("BEGIN")
-        items, total = [], 0
+        items: dict[int, dict[str, Any]] = {}
+        total = 0
         if journal_candidates._exists(c):
             total = c.execute("SELECT count(*) FROM journal_candidates WHERE topic_id=?", (topic,)).fetchone()[0]
             rows = c.execute("SELECT job_id,candidate_id FROM journal_candidates WHERE topic_id=? ORDER BY sequence DESC LIMIT ? OFFSET ?",
                              (topic, limit, (page - 1) * limit)).fetchall()
-            for row in rows:
-                candidate = journal_candidates._get(c, topic, row["job_id"], row["candidate_id"])
-                latest_row = _latest(c, topic, row["job_id"], row["candidate_id"])
-                latest, acceptance = None, None
-                if latest_row:
-                    latest = _read(latest_row, candidate)
-                    accepted_row = c.execute("""SELECT * FROM journal_candidate_reviews
-                        WHERE topic_id=? AND job_id=? AND candidate_id=? AND json_extract(payload_json,'$.state')='accepted'
-                        ORDER BY sequence DESC LIMIT 1""", (topic, row["job_id"], row["candidate_id"])).fetchone()
-                    if accepted_row:
-                        accepted = _read(accepted_row, candidate)
-                        acceptance = dict(review_id=accepted["review_id"], created_at=accepted["created_at"],
-                                          version_id=accepted["report"]["version_id"])
-                items.append(dict(journal_candidates.summary(candidate), job_id=row["job_id"], last_acceptance=acceptance,
-                                  latest_review={key: latest[key] for key in ("review_id", "state", "created_at")} if latest else None))
-        return dict(items=items, total=total, page=page, limit=limit)
+            # One job and validation scope at a time, even for interleaved imports.
+            # Keep the original sequence order when projecting the page.
+            groups: dict[str, list[tuple[int, str]]] = {}
+            for index, row in enumerate(rows):
+                groups.setdefault(row["job_id"], []).append((index, row["candidate_id"]))
+            for job_id, group in groups.items():
+                with journal_review_input.job_read():
+                    job = _candidate(c, topic, job_id)
+                    for index, candidate_id in group:
+                        candidate = journal_candidates._get(c, topic, job_id, candidate_id, job)
+                        items[index] = _overview_item(c, topic, job_id, candidate_id, candidate)
+        return dict(items=[items[i] for i in range(len(items))], total=total, page=page, limit=limit)
+
+
+def _overview_item(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
+                   candidate: dict[str, Any]) -> dict[str, Any]:
+    latest_row = _latest(c, topic, job_id, candidate_id)
+    latest, acceptance = None, None
+    if latest_row:
+        latest = _read(latest_row, candidate)
+        accepted_row = c.execute("""SELECT * FROM journal_candidate_reviews
+            WHERE topic_id=? AND job_id=? AND candidate_id=? AND json_extract(payload_json,'$.state')='accepted'
+            ORDER BY sequence DESC LIMIT 1""", (topic, job_id, candidate_id)).fetchone()
+        if accepted_row:
+            accepted = _read(accepted_row, candidate)
+            acceptance = dict(review_id=accepted["review_id"], created_at=accepted["created_at"],
+                              version_id=accepted["report"]["version_id"])
+    return dict(journal_candidates.summary(candidate), job_id=job_id, last_acceptance=acceptance,
+                latest_review={key: latest[key] for key in ("review_id", "state", "created_at")} if latest else None)
 
 
 def history(topic: str, job: str, candidate_id: str, page: int = 1, limit: int = 10) -> dict[str, Any]:

@@ -226,6 +226,8 @@ def read_text(record: dict[str, Any]) -> str:
     page_text, ranges = _page_content(raw_pages, record["pdf"]["artifact_ref"])
     if page_text != text or ranges != record["page_ranges"]:
         raise ValueError(domain.ERROR)
+    if pdf_acquisition.has_invalid_text_characters(text):
+        raise ValueError("review_pdf_text_quality_failed")
     return text
 
 
@@ -240,6 +242,7 @@ def extract(topic: str, version: str, body: domain.Extract, actor: ResourceActor
     except KeyError:
         old = None
     if old is not None:
+        read_text(old)  # Retained history may predate the character-integrity gate.
         return dict(extraction=old, created=False)
     if body.attachment_id:
         from app.repositories import review_pdf_attachments
@@ -257,6 +260,8 @@ def extract(topic: str, version: str, body: domain.Extract, actor: ResourceActor
     result = pdf_acquisition.extract_pdf_to_text_artifacts(pdf_path=path, paper_id="document",
         max_text_chars=preparation.MAX_SOURCE_CHARS, output_dir=directory, run_id=body.run_id)
     if result["status"] != "extracted":
+        if result["reason"] == "invalid_extracted_text":
+            raise ValueError("review_pdf_text_quality_failed")
         if result["reason"] == "source_pdf_changed":
             raise ValueError("review_pdf_source_changed")
         raise ValueError("review_pdf_extraction_conflict" if result["status"] == "conflict" else "review_pdf_extraction_failed")

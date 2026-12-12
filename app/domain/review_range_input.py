@@ -15,7 +15,7 @@ from app.domain.journal_exchange import preserved_json
 PACKET_VERSION = "ai-review-packet-v3"
 CONTEXT_PACKET_VERSION = "ai-review-packet-v4"
 DOCUMENT_PACKET_VERSION = "ai-review-packet-v5"
-PACKET_VERSIONS = {PACKET_VERSION, CONTEXT_PACKET_VERSION, DOCUMENT_PACKET_VERSION}
+PACKET_VERSIONS = {PACKET_VERSION, CONTEXT_PACKET_VERSION, DOCUMENT_PACKET_VERSION, "ai-review-packet-v6"}
 SCOPE_VERSION = "AI_REVIEW_INPUT_SCOPE_V2"
 BINDING_VERSION = "REVIEW_PREPARATION_BINDING_V1"
 CONTEXT_BINDING_VERSION = "REVIEW_PREPARATION_BINDING_V2"
@@ -145,6 +145,9 @@ def _render(binding: dict[str, Any], text: str) -> dict[str, Any]:
 
 def build_packet(record: dict[str, Any]) -> dict[str, Any]:
     """Build only from a canonical server-loaded preparation; no current file IO."""
+    from app.domain import review_vision
+    if record.get("schema_version") == review_vision.SCHEMA:
+        return review_vision.build_packet(record)
     try:
         if not isinstance(record, dict):
             raise ValueError(ERROR)
@@ -183,6 +186,9 @@ def build_packet(record: dict[str, Any]) -> dict[str, Any]:
 
 def validate_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Check exact V3/V4/V5 semantics; the caller establishes DB provenance."""
+    from app.domain import review_vision
+    if packet.get("packet_version") == review_vision.PACKET_VERSION:
+        return review_vision.validate_packet(packet)
     try:
         spans = packet["evidence_spans"]
         if not isinstance(spans, list) or len(spans) != 1 or not isinstance(spans[0], dict):

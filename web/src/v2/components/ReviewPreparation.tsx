@@ -1,3 +1,4 @@
+import { PaperVisionPreparation, VisionPages } from "./PaperVisionPreparation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../lib/api";
 import {
@@ -17,12 +18,13 @@ import { PaperPdfExtraction } from "./PaperPdfExtraction";
 import { ReviewDocumentPlan } from "./ReviewDocumentPlan";
 import "./ReviewPreparation.css";
 
-type Props = { topicId: string; paperVersionId: string; onOpenReceipt?: (receiptId: string) => void };
+type Props = { topicId: string; paperVersionId: string; preferredAttachmentId?: string; onOpenReceipt?: (receiptId: string) => void };
 const sourceKey = (value: Pick<PreparationSource, "run_id" | "paper_id" | "extraction_id">) => JSON.stringify(value.extraction_id ? [value.run_id, value.paper_id, value.extraction_id] : [value.run_id, value.paper_id]);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const truncation = (value: string) => value === "TRUNCATED" ? "잘림 확인" : value === "NOT_OBSERVED" ? "잘림 관측 없음" : "미확인";
 const integer = (value: string) => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 const unavailableReason = (reason: string) => ({
+  review_pdf_text_quality_failed: "추출 텍스트에서 손상된 문자를 발견해 본문 사용을 차단했습니다. 원본 PDF는 보존되며 OCR이나 모델 호출은 자동으로 수행하지 않습니다.",
   review_preparation_not_found: "연결된 저장 본문을 찾을 수 없습니다.",
   review_preparation_source_changed: "보존된 추출 기록과 현재 파일이 일치하지 않습니다.",
   review_preparation_source_invalid: "저장 본문의 형식·인코딩 또는 안전한 파일 경로를 확인할 수 없습니다.",
@@ -108,6 +110,12 @@ function Stored({ root, id, onOpenReceipt, onOpenPreparation, gapPreparation }: 
           <pre>{record.analysis_unit.context_before || "앞 문맥 없음"}</pre><pre>{record.analysis_unit.context_after || "뒤 문맥 없음"}</pre>
         </details>
       </section> : null}
+      {record.schema_version === "PAPER_REVIEW_PREPARATION_V4" ? <>
+        <VisionPages value={record.vision}/><V2Button onClick={download}>페이지 준비 기록 JSON 내려받기</V2Button>
+        <p>원본 PDF SHA-256: {record.source.artifact_sha256}</p>
+        <p>이 입력은 Codex의 이미지 전달 경로를 사용합니다. 텍스트 전용 모델 경로는 사용할 수 없습니다.</p>
+        <ReviewTransport root={root} id={id} onOpenReceipt={onOpenReceipt} visionOnly/>
+      </> : <>
       <p>저장된 구간: {record.selection.start}–{record.selection.end} · {record.selection.chars}자 (Unicode 코드 포인트)</p>
       <p>아래는 저장 시점의 정규화된 본문에서 고정한 선택 구간입니다. 좌표는 공백 정규화(XRML_WHITESPACE_V1) 후 본문 기준이며 원본 파일의 문자·바이트 위치와 다를 수 있습니다. 실제 모델에 전달되거나 검토된 결과가 아닙니다.</p>
       <pre tabIndex={0} aria-label="보존된 준비 본문">{record.selection.text}</pre>
@@ -122,7 +130,7 @@ function Stored({ root, id, onOpenReceipt, onOpenPreparation, gapPreparation }: 
       <ReviewSourceCoverage root={root} id={id} onOpenReceipt={onOpenReceipt} onOpenPreparation={onOpenPreparation} gapPreparation={gapPreparation}/>
       {record.schema_version !== "PAPER_REVIEW_PREPARATION_V3" ? <><OfflineReview root={root} id={id} onOpenReceipt={onOpenReceipt}/>
       <ReviewExecution root={root} id={id} onOpenReceipt={onOpenReceipt}/></> : <p>이 전문 구간은 고정한 모델 예산을 사용합니다. 아래 Native V2 실행에서 전송 내용과 승인 상태를 확인하세요.</p>}
-      <ReviewTransport root={root} id={id} onOpenReceipt={onOpenReceipt}/>
+      <ReviewTransport root={root} id={id} onOpenReceipt={onOpenReceipt}/></>}
     </> : null}
   </section>;
 }
@@ -141,7 +149,7 @@ function History({ root, selected, onSelect }: { root: string; selected: string;
     <V2Button disabled={loading} onClick={() => setRevision(value => value + 1)}>준비 이력 새로고침</V2Button>
     {loading ? <p role="status">준비 이력 확인 중</p> : error ? <p role="alert">준비 이력 조회 오류: {error}</p> : listing ? <>
       {listing.items.length ? <ul className="review-preparation-list">{listing.items.map(item => <li key={item.preparation_id}>
-        <p>{formatTimestamp(item.created_at, preferences.timeFormat, "ko-KR")} · {item.selection.start}–{item.selection.end} · {item.selection.chars}자</p>
+        <p>{formatTimestamp(item.created_at, preferences.timeFormat, "ko-KR")} · {item.schema_version === "PAPER_REVIEW_PREPARATION_V4" ? `원본 페이지 ${item.vision.pages.map(page => page.page_number).join(", ")} · 정상 텍스트 ${item.selection.chars}자` : `${item.selection.start}–${item.selection.end} · ${item.selection.chars}자`}</p>
         <V2Button aria-label={`준비 기록 열기 · ${item.preparation_id}`} aria-pressed={selected === item.preparation_id} onClick={() => onSelect(item.preparation_id)}>준비 기록 열기</V2Button>
         <small title={item.preparation_id}>{item.preparation_id.length > 22 ? `${item.preparation_id.slice(0, 20)}…` : item.preparation_id}</small>
       </li>)}</ul> : <p>이 페이지에 저장된 준비 기록이 없습니다.</p>}
@@ -150,7 +158,7 @@ function History({ root, selected, onSelect }: { root: string; selected: string;
   </section>;
 }
 
-function Workspace({ root, topicId, paperVersionId, onOpenReceipt }: Props & { root: string }) {
+function Workspace({ root, topicId, paperVersionId, preferredAttachmentId, onOpenReceipt }: Props & { root: string }) {
   const id = useId(), alive = useRef(true), locked = useRef(false), initialized = useRef(false);
   const refreshBaseline = useRef<{ key: string; digest: string } | null>(null);
   const [sources, setSources] = useState<PreparationSources | null>(null), [key, setKey] = useState("");
@@ -228,10 +236,12 @@ function Workspace({ root, topicId, paperVersionId, onOpenReceipt }: Props & { r
   }
   return <div className="review-preparation-body">
     <p>저장 본문을 전문·절별 계획 또는 수동 발췌 구간으로 고정합니다. 이 단계는 모델 실행·외부 전송·검토 결과 생성을 하지 않습니다.</p>
+    <PaperVisionPreparation root={root} preferredAttachmentId={preferredAttachmentId}
+      onPrepared={value => { setSelected(value); setDetailRevision(count => count + 1); setHistoryRevision(count => count + 1); }}/>
     <ReviewDocumentPlan root={root} source={sourceLoading || sourceError || needsRefresh ? undefined : selectedSource}
       disabled={saving || pending !== null || previewBusy || gapBusy} onBusyChange={setPlanBusy} onOpenReceipt={onOpenReceipt}
       onOpenPreparation={value => { setSelected(value); setDetailRevision(count => count + 1); setHistoryRevision(count => count + 1); }}/>
-    <PaperPdfExtraction root={root} topicId={topicId} paperVersionId={paperVersionId} onOpenReceipt={onOpenReceipt}
+    <PaperPdfExtraction root={root} topicId={topicId} paperVersionId={paperVersionId} preferredAttachmentId={preferredAttachmentId} onOpenReceipt={onOpenReceipt}
       onOpenPreparation={value => { setSelected(value); setDetailRevision(count => count + 1); setHistoryRevision(count => count + 1); }}
       gapPreparation={{ busy: gapBusy || planBusy, disabledReason: planBusy ? "전문 계획 요청을 먼저 확인하세요." : gapDisabledReason, selectionLimit: limit, onBusyChange: setGapBusy, onUseRange: useGap }}/>
     <V2Button disabled={sourceLoading || saving || pending !== null || previewBusy || gapBusy || planBusy} onClick={() => {
@@ -267,7 +277,7 @@ function Workspace({ root, topicId, paperVersionId, onOpenReceipt }: Props & { r
         : null}
       <form aria-label="본문 구간 고정" onSubmit={event => void save(event)}>
       <fieldset disabled={fieldsDisabled}><legend>고정할 입력 범위</legend>
-        <p id={`${id}-range-note`}>위치는 0부터 시작하며 끝 위치는 포함하지 않습니다. Unicode 코드 포인트 기준으로 결합 문자도 따로 셉니다. NUL·연속 공백을 공백 하나로 정리하고 양끝 공백을 제거한 본문(XRML_WHITESPACE_V1)의 위치이며 원본 파일의 문자·바이트 위치와 다를 수 있습니다. 결합 문자는 합치지 않습니다. 이 수동 발췌 양식의 기존 계약은 최대 {limit.toLocaleString("ko-KR")}자입니다. 전문·긴 구간은 위 모델 예산 계획을 사용하세요.</p>
+        <p id={`${id}-range-note`}>위치는 0부터 시작하며 끝 위치는 포함하지 않습니다. Unicode 코드 포인트 기준으로 결합 문자도 따로 셉니다. 연속 공백을 공백 하나로 정리하고 양끝 공백을 제거한 본문(XRML_WHITESPACE_V1)의 위치이며 원본 파일의 문자·바이트 위치와 다를 수 있습니다. 결합 문자는 합치지 않습니다. 이 수동 발췌 양식의 기존 계약은 최대 {limit.toLocaleString("ko-KR")}자입니다. 전문·긴 구간은 위 모델 예산 계획을 사용하세요.</p>
         <div className="review-preparation-range"><label htmlFor={`${id}-start`}>시작 위치<input ref={rangeInput} id={`${id}-start`} type="number" min="0" step="1" value={start} aria-describedby={`${id}-range-note`} onChange={event => setStart(event.target.value)}/></label>
           <label htmlFor={`${id}-end`}>끝 위치 (포함하지 않음)<input id={`${id}-end`} type="number" min="1" step="1" value={end} aria-describedby={`${id}-range-note`} onChange={event => setEnd(event.target.value)}/></label></div>
       </fieldset>
@@ -283,8 +293,8 @@ function Workspace({ root, topicId, paperVersionId, onOpenReceipt }: Props & { r
   </div>;
 }
 
-function Panel({ topicId, paperVersionId, onOpenReceipt }: Props) {
+function Panel({ topicId, paperVersionId, preferredAttachmentId, onOpenReceipt }: Props) {
   const [opened, setOpened] = useState(false);
-  return <details className="review-preparation" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}><summary>본문 구간 검토 준비</summary>{opened ? <Workspace root={preparationRoot(topicId, paperVersionId)} topicId={topicId} paperVersionId={paperVersionId} onOpenReceipt={onOpenReceipt}/> : null}</details>;
+  return <details className="review-preparation" onToggle={event => { if (event.currentTarget.open) setOpened(true); }}><summary>본문 구간 검토 준비</summary>{opened ? <Workspace root={preparationRoot(topicId, paperVersionId)} topicId={topicId} paperVersionId={paperVersionId} preferredAttachmentId={preferredAttachmentId} onOpenReceipt={onOpenReceipt}/> : null}</details>;
 }
-export function ReviewPreparation(props: Props) { return <Panel key={JSON.stringify([props.topicId, props.paperVersionId])} {...props}/>; }
+export function ReviewPreparation(props: Props) { return <Panel key={JSON.stringify([props.topicId, props.paperVersionId, props.preferredAttachmentId])} {...props}/>; }

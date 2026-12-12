@@ -229,8 +229,8 @@ def _review_preparation_call(user: Any, operation: Callable[..., dict[str, Any]]
                    "review_preparation_source_too_large", "review_preparation_source_unsupported",
                    "review_preparation_source_invalid", "review_preparation_pagination_invalid",
                    "review_pdf_source_invalid", "review_pdf_source_too_large", "review_pdf_extraction_failed",
-                   "review_pdf_engine_unavailable", "review_pdf_encrypted", "review_pdf_page_limit_exceeded",
-                   "review_pdf_attachment_request_invalid"}
+                   "review_pdf_engine_unavailable", "review_pdf_encrypted", "review_pdf_page_limit_exceeded", "review_pdf_text_quality_failed",
+                   "review_pdf_attachment_request_invalid", "review_vision_page_range_invalid", "review_vision_size_limit"}
         raise HTTPException(409 if code in conflicts else 422 if code in invalid else 503,
                             detail=code if code in conflicts | invalid else "review_preparation_integrity_unavailable") from None
     except (OSError, sqlite3.Error, SqliteIntegrityError, SharedStateError, FileLockError,
@@ -390,6 +390,18 @@ def get_document_plan(topic_id: str, paper_version_id: str, plan_id: str, user=D
 def prepare_document_unit(topic_id: str, paper_version_id: str, plan_id: str, index: int, user=Depends(require_product_user)):
     from app.services import review_document_plan
     return _document_plan_call(user, lambda actor: review_document_plan.prepare_unit(topic_id, paper_version_id, plan_id, index, actor))
+
+
+@router.post("/api/topics/{topic_id}/paper-bank/{paper_version_id}/review-preparations/vision")
+def prepare_review_vision(topic_id: str, paper_version_id: str, body: object = Body(...),
+                          user=Depends(require_product_user)):
+    from app.domain.review_vision import Prepare
+    from app.services import review_vision
+    try:
+        request = Prepare.model_validate(body, strict=True)
+    except ValidationError:
+        raise HTTPException(422, detail="review_preparation_request_invalid") from None
+    return _review_preparation_call(user, lambda actor: review_vision.prepare(topic_id, paper_version_id, request, actor))
 
 
 @router.get("/api/topics/{topic_id}/paper-bank/{paper_version_id}/review-preparations/{preparation_id}")

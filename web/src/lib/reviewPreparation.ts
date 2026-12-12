@@ -21,7 +21,8 @@ export type ReviewResearchContext = {
 };
 type PreparationVersion = { schema_version: "PAPER_REVIEW_PREPARATION_V1"; context?: never }
   | { schema_version: "PAPER_REVIEW_PREPARATION_V2"; context: ReviewResearchContext }
-  | { schema_version: "PAPER_REVIEW_PREPARATION_V3"; context: ReviewResearchContext; analysis_unit: AnalysisUnit };
+  | { schema_version: "PAPER_REVIEW_PREPARATION_V3"; context: ReviewResearchContext; analysis_unit: AnalysisUnit }
+  | { schema_version: "PAPER_REVIEW_PREPARATION_V4"; context: ReviewResearchContext; vision: import("./reviewVision").Vision };
 type ReviewPreparationBody = {
   preparation_id: string; topic_id: string; paper_version_id: string;
   actor_id: string; created_at: string; state: "PREPARED_NOT_EXECUTED";
@@ -30,16 +31,21 @@ type ReviewPreparationBody = {
   execution: { started: false; full_document_review: "NOT_ESTABLISHED" };
 };
 export type ReviewPreparationRecord = ReviewPreparationBody & PreparationVersion;
-export type PreparationSummary = Omit<ReviewPreparationBody, "selection"> & PreparationVersion & { selection: Omit<ReviewPreparationRecord["selection"], "text"> };
+export type PreparationSummary = Omit<ReviewPreparationBody, "selection"> &
+  (Exclude<PreparationVersion, { schema_version: "PAPER_REVIEW_PREPARATION_V4" }> |
+    { schema_version: "PAPER_REVIEW_PREPARATION_V4"; context: ReviewResearchContext;
+      vision: Omit<import("./reviewVision").Vision, "pages"> & { pages: Omit<import("./reviewVision").VisionPage, "image_base64" | "text">[] } }) &
+  { selection: Omit<ReviewPreparationRecord["selection"], "text"> };
 export type PreparationList = { items: PreparationSummary[]; hasMore: boolean; page: number; pageSize: number };
 export type ReviewPreparationBinding = {
   preparation_id: string; preparation_sha256: string;
   topic_id: string; paper_version_id: string; source: ReviewPreparationRecord["source"];
   selection: Omit<ReviewPreparationRecord["selection"], "text">;
-  normalization: "XRML_WHITESPACE_V1"; decoding: "UTF8_STRICT" | "UTF8_SIG_STRICT";
+  normalization: "XRML_WHITESPACE_V1"; decoding: "UTF8_STRICT" | "UTF8_SIG_STRICT" | "PDF_PAGE_IMAGES_WITH_OPTIONAL_TEXT";
 } & ({ schema_version: "REVIEW_PREPARATION_BINDING_V1"; context?: never }
   | { schema_version: "REVIEW_PREPARATION_BINDING_V2"; context: ReviewResearchContext }
-  | { schema_version: "REVIEW_PREPARATION_BINDING_V3"; context: ReviewResearchContext; analysis_unit: AnalysisUnit });
+  | { schema_version: "REVIEW_PREPARATION_BINDING_V3"; context: ReviewResearchContext; analysis_unit: AnalysisUnit }
+  | { schema_version: "REVIEW_PREPARATION_BINDING_V4"; context: ReviewResearchContext; vision: Omit<import("./reviewVision").Vision, "pages"> });
 export type OfflineReviewResult = {
   execution_id: string; preparation_id: string; receipt_id: string; actor_id: string; created_at: string;
   state: "RESULT_SAVED"; mode: "OFFLINE_SYNTHETIC"; adapter_id: "xrml_offline_review"; adapter_version: "1";

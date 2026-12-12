@@ -1,4 +1,4 @@
-from typing import Any, Callable
+from typing import Any, Callable, TypeVar
 from typing import Literal
 import sqlite3
 
@@ -77,7 +77,10 @@ class Decision(BaseModel):
     expected_binding: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
-def invoke(topic: str, user: Any, operation: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
+_Result = TypeVar("_Result")
+
+
+def invoke(topic: str, user: Any, operation: Callable[[Any], _Result]) -> _Result:
     actor = resource_actor_for_user(user)
     try:
         with resource_actor_context(actor):
@@ -335,6 +338,15 @@ def preserve_review_input_journal(topic_id: str, job_id: str, body: ReviewInputJ
 @router.get(ROOT + "/{job_id}/journal-candidates/{candidate_id}")
 def imported_journal(topic_id: str, job_id: str, candidate_id: str, user=Depends(require_product_user)):
     return invoke(topic_id, user, lambda _: journal_candidates.detail(topic_id, job_id, candidate_id))
+
+
+@router.get(ROOT + "/{job_id}/journal-candidates/{candidate_id}/citations/{citation_id}/image",
+            response_class=Response, responses={200: {"content": {"image/png": {}}}})
+def journal_citation_image(topic_id: str, job_id: str, candidate_id: str, citation_id: str,
+                           user=Depends(require_product_user)) -> Response:
+    image = invoke(topic_id, user, lambda _: journal_candidates.citation_image(topic_id, job_id, candidate_id, citation_id))
+    return Response(content=image, media_type="image/png",
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get(ROOT + "/{job_id}/journal-candidates/{candidate_id}/reviews")

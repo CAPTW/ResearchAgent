@@ -157,7 +157,8 @@ it("loads lazily, freezes an explicit tail range by keyboard and reads stored co
   expect(screen.getByLabelText("시작 위치")).toHaveProperty("value", "0");
   expect(screen.getByLabelText("끝 위치 (포함하지 않음)")).toHaveProperty("value", "6000");
   expect(screen.getByText(/Unicode 코드 포인트/)).toBeTruthy();
-  expect(screen.getByText(/NUL·연속 공백을 공백 하나로 정리/)).toBeTruthy();
+  expect(screen.getByText(/연속 공백을 공백 하나로 정리/)).toBeTruthy();
+  expect(screen.queryByText(/NUL·연속 공백을 공백 하나로 정리/)).toBeNull();
   expect(screen.queryByLabelText("보존된 준비 본문")).toBeNull();
   expect(posts()).toHaveLength(0);
   range("12000", "12003");
@@ -388,4 +389,21 @@ it("ignores a synthetic completion after the paper or topic scope changes", asyn
   await act(async () => finish(offlineResult));
   expect(onOpenReceipt).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "저장된 합성 입력·결과 열기" })).toBeNull();
+});
+
+
+it("explains preserved corrupt extraction without selecting it or executing a review", async () => {
+  vi.mocked(api.fetchJson).mockImplementation(async path => (path.endsWith("/sources") ? {
+    ...sources, sources: [], unavailable_sources: [{ diagnostic_id: "quality-failed", run_id: source.run_id,
+      extraction_id: "pdfx-corrupt", reason: "review_pdf_text_quality_failed" }],
+  } : listing) as never);
+  render(<ReviewPreparation topicId="topic one" paperVersionId="version/one"/>);
+  expect(api.fetchJson).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("본문 구간 검토 준비"));
+  const warning = await screen.findByRole("region", { name: "사용할 수 없는 저장 본문 출처" });
+  expect(within(warning).getByText("PDF 추출 기록: pdfx-corrupt")).toBeTruthy();
+  expect(within(warning).getByText(/손상된 문자를 발견해 본문 사용을 차단했습니다/)).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "저장 본문 출처" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "선택 구간 고정" })).toBeNull();
+  expect(posts()).toHaveLength(0);
 });

@@ -174,4 +174,9 @@ def validate(record: Any, body: Prepare) -> dict[str, Any]:
 
 
 def summary(record: dict[str, Any]) -> dict[str, Any]:
+    if record.get("schema_version") == "PAPER_REVIEW_PREPARATION_V4":
+        record = deepcopy(record)
+        for page in record["vision"]["pages"]:
+            page.pop("image_base64")
+            page.pop("text")
     return {**record, "selection": {key: value for key, value in record["selection"].items() if key != "text"}}

@@ -6,11 +6,11 @@ import { formatTimestamp } from "../appearance";
 import { LocalReportReader } from "./LocalReportReader";
 import { JournalReviewComparison } from "./JournalReviewComparison";
 import { V2Button } from "../V2Primitives";
-import { EvidenceText } from "../components/EvidenceText";
+import { CitationEvidence, pageLabel } from "../components/CitationEvidence";
+import type { JournalCitation as Citation } from "../../lib/localSynthesis";
 import { JournalReviewDraftBoundary, needsReviewProtection, reviewInput, useJournalReviewDraft, type Assessment, type Judgment, type ReviewState as State } from "../JournalReviewDrafts";
 
 type Entry = { entry_id: string; section: string; kind: string; text: string; citation_ids: string[]; source_component?: { label: string; component_id: string; support: string } };
-type Citation = { citation_id: string; title: string; text: string; locator: unknown };
 type Review = { review_id: string; previous_id: string | null; state: State; entries: Judgment[]; note: string; actor_id: string; created_at: string; report: null | { version_id: string; content?: string; content_sha256: string } };
 type History = { items: Review[]; total: number; limit: number; latest: Review | null; candidate_digest: string; entries: Entry[] };
 const assessments: Record<Assessment, string> = { not_assessed: "미검토", supported: "근거와 부합", limited: "제한적으로 부합", unsupported: "근거 부족" };
@@ -82,7 +82,14 @@ function Editor({ root, history, citations, enabled, onSaved, onRefresh }: { roo
         return <fieldset key={entry.entry_id}><legend>검토 문장 {index + 1} · {sections[entry.section]} · {kinds[entry.kind]}</legend>
           {entry.source_component ? <p>원래 분석 항목: {entry.source_component.label} · {entry.source_component.component_id}{entry.source_component.support === 'NOT_ESTABLISHED' ? ' · 원 응답에서 근거 미확인으로 표시된 주장' : ''}</p> : null}
           <p className="journal-preserved-text">{entry.text}</p>
-          {entry.citation_ids.map(ref => { const citation = citations.find(c => c.citation_id === ref)!; return <details key={ref}><summary>검토 근거 · {citation.title}</summary><EvidenceText text={citation.text}/><p>위치: {citation.locator ? JSON.stringify(citation.locator) : "기록 없음"}</p><small>{citation.citation_id}</small></details>; })}
+          {entry.citation_ids.map(ref => {
+            const citation = citations.find(c => c.citation_id === ref)!;
+            return <details key={ref}>
+              <summary>검토 근거 · {citation.title}{pageLabel(citation)}</summary>
+              <CitationEvidence citation={citation} candidatePath={root.replace(/\/reviews$/, "")} review/>
+              <p>위치: {citation.locator ? JSON.stringify(citation.locator) : "기록 없음"}</p><small>{citation.citation_id}</small>
+            </details>;
+          })}
           <label htmlFor={`${id}-assessment-${index}`}>문장 {index + 1} 근거 판단</label><select id={`${id}-assessment-${index}`} value={judgment.assessment} onChange={e => edit(entry.entry_id, { assessment: e.target.value as Assessment })}>{Object.entries(assessments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
           <label htmlFor={`${id}-note-${index}`}>문장 {index + 1} 검토 메모</label><textarea id={`${id}-note-${index}`} maxLength={2000} value={judgment.note} onChange={e => edit(entry.entry_id, { note: e.target.value })}/>
         </fieldset>;

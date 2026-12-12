@@ -17,6 +17,11 @@ from app.repositories import review_executions as executions, review_preparation
 from app.services.providers.codex_journal_process import CliRuntime
 from app.services.providers.codex_prepared_review_plan_v2 import MANIFEST_SCHEMA
 from app.services.providers.codex_prepared_review_v2 import CodexPreparedReviewV2Provider
+from app.services.providers.codex_prepared_review_vision import CodexPreparedVisionProvider
+from app.services.providers.codex_prepared_review_vision_plan import MANIFEST_SCHEMA as VISION_MANIFEST
+from app.services.providers.codex_prepared_review_vision_plan_v2 import MANIFEST_SCHEMA as VISION_V2_MANIFEST
+from app.services.providers.codex_prepared_review_vision_plan_v3 import MANIFEST_SCHEMA as VISION_V3_MANIFEST
+from app.services.providers.codex_prepared_review_vision_plan_v4 import MANIFEST_SCHEMA as VISION_V4_MANIFEST
 from app.services.review_dispatch import PaperDispatchRuntime
 
 PREVIEW_SCHEMA = "CODEX_PAPER_PREVIEW_V1"
@@ -48,7 +53,7 @@ def _binding(scope: domain.Scope, preparation_digest: str, prepared: dict[str, A
 
 def _target(saved: dict[str, Any]) -> None:
     value = saved["contract"]
-    if (value["prepared"]["provider_name"] != "codex_cli" or value["transport"]["schema_version"] != MANIFEST_SCHEMA):
+    if (value["prepared"]["provider_name"] != "codex_cli" or value["transport"]["schema_version"] not in {MANIFEST_SCHEMA, VISION_MANIFEST, VISION_V2_MANIFEST, VISION_V3_MANIFEST, VISION_V4_MANIFEST}):
         raise ValueError("paper_codex_target_mismatch")
 
 
@@ -184,9 +189,10 @@ class CodexPaperRuntime:
             if self._closed:
                 raise ValueError("paper_codex_closed")
 
-    def _provider(self, prepared: dict[str, Any]) -> CodexPreparedReviewV2Provider:
+    def _provider(self, prepared: dict[str, Any]) -> CodexPreparedReviewV2Provider | CodexPreparedVisionProvider:
         self._open()
-        provider = CodexPreparedReviewV2Provider(prepared, runtime=self._runtime,
+        provider_type = CodexPreparedVisionProvider if prepared["schema_version"] == prepared_review.VISION_SCHEMA else CodexPreparedReviewV2Provider
+        provider = provider_type(prepared, runtime=self._runtime,
             reasoning_effort=self._effort, timeout_seconds=self._timeout)
         try:
             provider.validate_local_runtime()
@@ -194,7 +200,7 @@ class CodexPaperRuntime:
             raise ValueError("paper_codex_runtime_changed") from None
         return provider
 
-    def prepare_provider(self, preparation: dict[str, Any]) -> tuple[dict[str, Any], CodexPreparedReviewV2Provider]:
+    def prepare_provider(self, preparation: dict[str, Any]) -> tuple[dict[str, Any], CodexPreparedReviewV2Provider | CodexPreparedVisionProvider]:
         value = prepared_review.prepare(build_packet(preparation), provider_name="codex_cli", model=self._model,
                                         max_output_tokens=self._tokens)
         return value, self._provider(value)
@@ -206,7 +212,7 @@ class CodexPaperRuntime:
                 raise ValueError("paper_codex_closed")
             executions.prepare_transport(scope, spec, manifest, input_origin=self._origin)
 
-    def provider_for(self, value: dict[str, Any]) -> CodexPreparedReviewV2Provider:
+    def provider_for(self, value: dict[str, Any]) -> CodexPreparedReviewV2Provider | CodexPreparedVisionProvider:
         _target(dict(contract=value))
         if (value["prepared"]["model"] != self._model or value["input_origin"] != self._origin
                 or value["prepared"]["provider_request"]["max_output_tokens"] != self._tokens):

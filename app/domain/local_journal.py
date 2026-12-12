@@ -60,7 +60,7 @@ def references(job: dict[str, Any]) -> list[dict[str, Any]]:
             if ref["text"].strip():
                 result.append(dict(**common, citation_id=ref["excerpt_id"], kind="review_excerpt",
                                    **{k: ref[k] for k in ("text", "locator", "source_evidence_id", "recorded_content_digest")}))
-        if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2":
+        if job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"}:
             from app.domain.journal_review_input import references as input_references
             result.extend(input_references(paper))
     return result
@@ -86,11 +86,12 @@ def assemble(job: dict[str, Any], body: Save, actor_id: str, created_at: str, ve
         lines += [f"## 문장 {index} · {KINDS[entry.kind]}", "", quote(entry.text), "",
                   "연결 인용: " + ", ".join(f"[{numbers[ref]}]" for ref in entry.citation_ids), ""]
     for index, ref in enumerate(citations, 1):
-        label = {"abstract": "저장된 초록", "review_excerpt": "저장된 리뷰 발췌", "review_input_excerpt": "선택한 검토 입력 발췌"}[ref["kind"]]
+        label = {"abstract": "저장된 초록", "review_excerpt": "저장된 리뷰 발췌", "review_input_excerpt": "선택한 검토 입력 발췌",
+                 "review_input_image": "선택한 원본 페이지 이미지 근거 (본문 인용문과 구분)"}[ref["kind"]]
         lines += [f"## 인용 [{index}] · {label}", "",
                   quote(ref["title"]), "", f"논문 버전: `{ref['paper_version_id']}`", f"근거: `{ref['citation_id']}`", "", quote(ref["text"]), "",
                   "보존된 출처·위치:", quote(json.dumps({k: v for k, v in ref.items() if k not in {"text", "title"}}, ensure_ascii=False)), ""]
-    with_review_input = job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2"
+    with_review_input = job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"}
     if with_review_input:
         from app.domain.journal_exchange import packet, review_input_lines
         lines += review_input_lines(packet(job))

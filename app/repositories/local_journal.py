@@ -98,7 +98,7 @@ def save(topic: str, job_id: str, body: domain.Save, actor_id: str) -> tuple[dic
             raise ValueError("synthesis_binding_changed")
         version_id = "jver_" + digest([domain.SCHEMA, topic, job_id, body.request_id])
         value = domain.assemble(job, body, actor_id, iso_now_utc(), version_id)
-        serialize = preserved_json if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2" else canonical_json
+        serialize = preserved_json if job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"} else canonical_json
         c.execute("""INSERT INTO local_journal_versions (version_id,topic_id,job_id,previous_id,request_id,request_digest,payload_json,payload_digest)
             VALUES (?,?,?,?,?,?,?,?)""", (version_id, topic, job_id, body.expected_previous_id, body.request_id, request_digest, serialize(value), digest(value)))
         checkpoint("after_version")
@@ -125,7 +125,7 @@ def export(topic: str, job_id: str, version_id: str, format: str) -> dict[str, A
     with closing(connect_metadata_index(read_only=True)) as c:
         c.execute("BEGIN")
         job, version = _get(c, topic, job_id, version_id)
-        serialize = preserved_json if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2" else canonical_json
+        serialize = preserved_json if job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"} else canonical_json
         content = version["markdown"] if format == "markdown" else serialize(dict(schema_version="LOCAL_CITED_JOURNAL_EXPORT_V1",
             version=version, frozen_input=job["inputs"], source_validation=job["steps"][-1]["output"]))
         return dict(content=content, filename=f"{version_id}.{ 'md' if format == 'markdown' else 'json'}",

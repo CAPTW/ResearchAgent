@@ -155,7 +155,7 @@ def enrich_packet(review: dict[str, Any], packet: dict[str, Any]) -> dict[str, A
 def validate_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Validate a V2 scope; identify a V1 packet without inventing provenance."""
     try:
-        if packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5"}:
+        if packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5", "ai-review-packet-v6"}:
             from app.domain.review_range_input import validate_packet as validate_range_packet
             return validate_range_packet(packet)
         if packet.get("packet_version") == "ai-review-packet-v1" and "input_scope" not in packet:

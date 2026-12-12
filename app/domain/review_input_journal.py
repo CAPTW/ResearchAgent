@@ -35,7 +35,7 @@ def _papers(job: dict[str, Any]) -> list[dict[str, Any]]:
     result = []
     for paper in job['inputs']['papers']:
         if paper.get('review_input') is not None:
-            journal_review_input.validate_frozen(paper['review_input'])
+            journal_review_input.checked_input(paper['review_input'])
             result.append(paper)
     return result
 
@@ -65,7 +65,7 @@ def _citations(paper: dict[str, Any], frozen: dict[str, Any]) -> list[dict[str, 
         if (value := next((span.get(key) for key in ('span_id', 'id', 'label') if isinstance(span.get(key), str) and span[key].strip()), None)) is not None}
     if not set(cited) <= span_ids:
         return []
-    return [ref for ref in frozen['references'] if ref['kind'] == 'review_input_excerpt'
+    return [ref for ref in frozen['references'] if ref['kind'] in {'review_input_excerpt', 'review_input_image'}
         and ref['paper_version_id'] == paper['paper_version_id'] and ref['review_receipt_id'] == receipt['receipt_id']
         and ref['source_evidence_id'] in cited]
 
@@ -120,7 +120,11 @@ def _selection(job: dict[str, Any], body: Create) -> tuple[dict[str, Any], dict[
 
 
 def identity(job: dict[str, Any], body: Create) -> str:
-    frozen, paper, selected = _selection(job, body)
+    return _selection_id(job, body, *_selection(job, body))
+
+
+def _selection_id(job: dict[str, Any], body: Create, frozen: dict[str, Any], paper: dict[str, Any],
+                  selected: list[dict[str, Any]]) -> str:
     return 'jcand_' + _exact([SCHEMA, job['job_id'], frozen['packet_id'], paper['paper_version_id'], body.receipt_id,
                              [item['component_id'] for item in selected]])
 
@@ -143,7 +147,7 @@ def assemble(job: dict[str, Any], body: Create, actor: str, created: str, *, ren
         title='보존된 논문 분석의 검토 원고', sections=sections))
     citations = exchange.validate(proposal, frozen)
     raw = exchange.preserved_json(proposal.model_dump())
-    value = dict(schema_version=SCHEMA, origin=ORIGIN, candidate_id=identity(job, body),
+    value = dict(schema_version=SCHEMA, origin=ORIGIN, candidate_id=_selection_id(job, body, frozen, paper, selected),
         topic_id=job['topic_id'], job_id=job['job_id'], input_digest=job['input_digest'],
         preserved_by=actor, preserved_at=created, review_state='UNREVIEWED',
         source=_source(paper), selected_component_ids=[item['component_id'] for item in selected], component_bindings=bindings,
@@ -175,7 +179,14 @@ def validate(value: dict[str, Any], job: dict[str, Any]) -> None:
 
 def provenance_lines(candidate: dict[str, Any]) -> list[str]:
     source = candidate['source']
-    return ['## 선택한 저장 분석의 출처와 한계', '', NOTICE, '',
+    execution = source['receipt']['validation'].get('execution', {})
+    warnings = []
+    if isinstance(execution, dict) and execution.get('schema_version') == 'PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1':
+        warnings = [quote('CLI 완료 판정: ' + execution['completion_status']),
+            quote('평가 출처: ' + execution['evaluation_origin']),
+            *[quote('보존된 CLI 경고: ' + item['message']) for item in execution['diagnostics']],
+            quote('메타데이터 경고 수락은 실제 모델 신원이나 연구 품질을 검증한 것이 아닙니다.')]
+    return ['## 선택한 저장 분석의 출처와 한계', '', NOTICE, '', *warnings,
         quote(f"보존 영수증: {source['receipt_id']} · 논문 버전: {source['paper_version_id']}"),
         quote(f"입력 출처: {source['input_origin']} · 원래 검증 상태: {source['validation_status']}"),
         quote('원래 검증 사유: ' + exchange.preserved_json(source['receipt']['validation'].get('reason_codes', []))),

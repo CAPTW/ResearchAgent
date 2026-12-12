@@ -241,6 +241,17 @@ def test_same_selected_receipt_remains_stable_after_latest_draft_changes():
     assert old["receipt"]["draft"]["summary"] == receipt["draft"]["summary"]
 
 
+def test_read_scope_rechecks_changed_input_and_never_shares_mutable_results():
+    frozen = freeze(saved())
+    with module().job_read():
+        checked = module().checked_input(frozen)
+        checked["receipt"].clear()
+        assert module().checked_input(frozen) == frozen
+        frozen["selected_component_ids"] = ["/evidence_spans/999/text"]
+        with pytest.raises(ValueError, match="synthesis_review_input_invalid"):
+            module().checked_input(frozen)
+
+
 def test_component_order_is_canonical_and_does_not_mutate_caller_selection():
     receipt = saved()
     selected = selection(receipt, "/selected_text_excerpts/0/text", "/evidence_spans/0/text")

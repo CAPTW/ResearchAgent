@@ -10,6 +10,10 @@ from app.domain.temporal_memory import canonical_json, digest
 
 PACKET_SCHEMA = "FROZEN_JOURNAL_PACKET_V1"
 REVIEW_PACKET_SCHEMA = "FROZEN_JOURNAL_PACKET_V2"
+VISION_PACKET_SCHEMA = "FROZEN_JOURNAL_PACKET_V3"
+VISION_INSTRUCTIONS = ["review_input_image references identify original PDF pages preserved in the original review receipt. "
+    "The Journal provider receives image metadata and the prior review interpretation, not page images. "
+    "Do not claim to have read those images, reconstruct missing text, or present prior interpretation as a source quotation."]
 OUTPUT_SCHEMA = "JOURNAL_PROPOSAL_V1"
 CANDIDATE_SCHEMA = "IMPORTED_JOURNAL_CANDIDATE_V1"
 MAX_OUTPUT_BYTES = 512_000
@@ -89,10 +93,13 @@ def packet(job: dict[str, Any]) -> dict[str, Any]:
                    output_schema=Proposal.model_json_schema(),
                    instructions=list(INSTRUCTIONS),
                    execution=dict(mode="LOCAL_FILE_EXCHANGE", provider_invoked=False, source_collection=False))
-    if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2":
+    if job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"}:
         payload["schema_version"] = REVIEW_PACKET_SCHEMA
         payload["review_inputs"] = review_inputs(job)
         payload["instructions"] = [*payload["instructions"], *REVIEW_INSTRUCTIONS]
+    if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V3":
+        payload["schema_version"] = VISION_PACKET_SCHEMA
+        payload["instructions"] += VISION_INSTRUCTIONS
     return dict(packet_id="jpacket_" + digest(payload), **payload)
 
 
@@ -107,7 +114,7 @@ def review_inputs(job: dict[str, Any]) -> list[dict[str, Any]]:
 def provider_prompt(frozen: dict[str, Any]) -> str:
     """V1 bytes stay fixed; V2 transmits exactly the selected historical input."""
     value = {key: frozen[key] for key in ("packet_id", "topic_label", "selected_paper_version_ids", "references")}
-    if frozen["schema_version"] == REVIEW_PACKET_SCHEMA:
+    if frozen["schema_version"] in {REVIEW_PACKET_SCHEMA, VISION_PACKET_SCHEMA}:
         value["review_inputs"] = frozen["review_inputs"]
         return preserved_json(value)
     return canonical_json(value)
@@ -115,9 +122,9 @@ def provider_prompt(frozen: dict[str, Any]) -> str:
 
 def validate_packet_binding(frozen: dict[str, Any], job: dict[str, Any]) -> None:
     """Validate V2 attachments against frozen inputs without re-rendering history."""
-    expected = job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V2"
+    expected = job["inputs"].get("schema_version") in {"LOCAL_EVIDENCE_SYNTHESIS_V2", "LOCAL_EVIDENCE_SYNTHESIS_V3"}
     if not expected:
-        if frozen.get("schema_version") == REVIEW_PACKET_SCHEMA or "review_inputs" in frozen:
+        if frozen.get("schema_version") in {REVIEW_PACKET_SCHEMA, VISION_PACKET_SCHEMA} or "review_inputs" in frozen:
             raise ValueError("journal_packet_binding_invalid")
         return  # Preserve existing V1 historical validation.
     try:
@@ -127,6 +134,9 @@ def validate_packet_binding(frozen: dict[str, Any], job: dict[str, Any]) -> None
                      selected_paper_version_ids=[p["paper_version_id"] for p in job["inputs"]["papers"]],
                      instructions=[*INSTRUCTIONS, *REVIEW_INSTRUCTIONS], output_schema=Proposal.model_json_schema(),
                      execution=dict(mode="LOCAL_FILE_EXCHANGE", provider_invoked=False, source_collection=False))
+        if job["inputs"].get("schema_version") == "LOCAL_EVIDENCE_SYNTHESIS_V3":
+            bound["schema_version"] = VISION_PACKET_SCHEMA
+            bound["instructions"] += VISION_INSTRUCTIONS
         if (set(frozen) != {*bound, "packet_id"}
                 or preserved_json({k: v for k, v in frozen.items() if k != "packet_id"}) != preserved_json(bound)
                 or frozen["packet_id"] != "jpacket_" + digest(bound)):
@@ -141,7 +151,7 @@ def citation_coverage(frozen: dict[str, Any], citations: list[dict[str, Any]]) -
                   uncited_paper_version_ids=[paper for paper in selected if paper not in cited],
                   abstract_citations=sum(ref["kind"] == "abstract" for ref in citations),
                   excerpt_citations=sum(ref["kind"] == "review_excerpt" for ref in citations))
-    if frozen["schema_version"] == REVIEW_PACKET_SCHEMA:
+    if frozen["schema_version"] in {REVIEW_PACKET_SCHEMA, VISION_PACKET_SCHEMA}:
         result["review_input_excerpt_citations"] = sum(ref["kind"] == "review_input_excerpt" for ref in citations)
     return result
 

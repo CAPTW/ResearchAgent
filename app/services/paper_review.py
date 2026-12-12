@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.services.extracted_text_quality import ExtractedTextQualityError, validate_extracted_text
+
 import hashlib
 import json
 import re
@@ -203,7 +205,9 @@ def _read_text_file(path: Path, max_text_chars: int) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     raw = path.read_bytes()
-    text = _normalize_text(raw.decode("utf-8", errors="ignore"))
+    decoded = raw.decode("utf-8", errors="ignore")
+    validate_extracted_text(decoded)
+    text = _normalize_text(decoded)
     if not text:
         return None
     used = text[: max(1, int(max_text_chars))].rstrip()
@@ -250,6 +254,9 @@ def _read_pages_file(path: Path, max_text_chars: int, *, raw_bytes: bytes | None
     raw_pages = payload.get("pages") if isinstance(payload, dict) else payload
     if not isinstance(raw_pages, list):
         return None
+    for page in raw_pages:
+        if isinstance(page, dict):
+            validate_extracted_text(str(page.get("text") or page.get("content") or ""))
     available = len(" ".join(
         text for page in raw_pages if isinstance(page, dict)
         if (text := _normalize_text(page.get("text") or page.get("content") or ""))
@@ -308,7 +315,9 @@ def _extract_existing_pdf(path: Path, max_text_chars: int) -> dict[str, Any] | N
             remaining = max_chars - cursor
             if remaining <= 0:
                 break
-            page_text = _normalize_text(doc.load_page(index).get_text("text") or "")
+            raw_text = doc.load_page(index).get_text("text") or ""
+            validate_extracted_text(raw_text)
+            page_text = _normalize_text(raw_text)
             if not page_text:
                 continue
             used = page_text[:remaining]
@@ -325,6 +334,8 @@ def _extract_existing_pdf(path: Path, max_text_chars: int) -> dict[str, Any] | N
                 }
             )
             cursor += len(used) + 1
+    except ExtractedTextQualityError:
+        raise
     except Exception:
         return None
     finally:

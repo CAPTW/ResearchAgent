@@ -11,6 +11,7 @@ from app.domain import review_preparation as domain
 from app.domain.path_safety import is_reparse_point, validate_run_id
 from app.repositories import artifact_refs, paper_reviews, review_preparations as repository
 from app.services import paper_bank, paper_review, review_input_history
+from app.services.extracted_text_quality import ExtractedTextQualityError, validate_extracted_text
 
 
 class _NoLinkedSource(KeyError):
@@ -54,6 +55,7 @@ def _pages_text(raw: bytes) -> str:
         text, content = page.get("text", ""), page.get("content", "")
         if text and content and text != content:
             raise ValueError("conflicting page text")
+        validate_extracted_text(text or content)
         normalized = paper_review._normalize_text(text or content)
         if normalized:
             selected.append(normalized)
@@ -139,9 +141,13 @@ def _observe(topic: str, run: str, paper: str) -> tuple[dict[str, Any], str]:
     # retain their older UTF8_ERRORS_IGNORE semantics unchanged.
     try:
         if kind == "text":
-            text = paper_review._normalize_text(raw.decode("utf-8", errors="strict"))
+            decoded = raw.decode("utf-8", errors="strict")
+            validate_extracted_text(decoded)
+            text = paper_review._normalize_text(decoded)
         else:
             text = _pages_text(raw)
+    except ExtractedTextQualityError:
+        raise ValueError("review_pdf_text_quality_failed") from None
     except (ValueError, TypeError, AttributeError, RecursionError):
         raise ValueError("review_preparation_source_invalid") from None
     try:
@@ -199,7 +205,7 @@ def sources(topic: str, version: str, actor: ResourceActor) -> dict[str, Any]:
             # Only source observation failures are local to this occurrence.
             # Stored-record corruption and unknown errors must remain visible.
             if str(exc) not in {"review_preparation_source_unsupported", "review_preparation_source_changed",
-                                "review_preparation_source_invalid", "review_preparation_source_too_large"}:
+                                "review_preparation_source_invalid", "review_preparation_source_too_large", "review_pdf_text_quality_failed"}:
                 raise
             unavailable.append(_unavailable_source(run, paper, str(exc)))
         else:
@@ -212,7 +218,7 @@ def sources(topic: str, version: str, actor: ResourceActor) -> dict[str, Any]:
             unavailable.append(_unavailable_source(source["run_id"], source["paper_id"], "review_preparation_not_found",
                                                    extraction_id=record["extraction_id"]))
         except ValueError as exc:
-            if str(exc) not in {"review_preparation_source_changed", "review_preparation_source_invalid", "review_preparation_source_too_large"}:
+            if str(exc) not in {"review_preparation_source_changed", "review_preparation_source_invalid", "review_preparation_source_too_large", "review_pdf_text_quality_failed"}:
                 raise
             unavailable.append(_unavailable_source(source["run_id"], source["paper_id"], str(exc),
                                                    extraction_id=record["extraction_id"]))
@@ -274,4 +280,6 @@ def detail(topic: str, version: str, preparation_id: str, actor: ResourceActor) 
 
 def coverage(topic: str, version: str, preparation_id: str, actor: ResourceActor) -> dict[str, Any]:
     from app.repositories import review_source_coverage
+    if detail(topic, version, preparation_id, actor)["schema_version"] == "PAPER_REVIEW_PREPARATION_V4":
+        raise ValueError("review_preparation_source_unsupported")
     return review_source_coverage.overview(topic, version, preparation_id, _occurrences(topic, version, actor))

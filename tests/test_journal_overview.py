@@ -91,3 +91,55 @@ def test_overview_reads_one_snapshot_during_a_competing_review(candidate, monkey
 def test_invalid_pagination(page, limit):
     with pytest.raises(ValueError, match="pagination_invalid"):
         repo.overview("topic", page, limit)
+
+
+@pytest.mark.parametrize("count", [1, 3, 10])
+def test_overview_verifies_each_job_once_per_request_and_each_candidate(source, monkeypatch, count):
+    from app.domain import journal_review_input as inputs
+    from tests.test_review_input_journal import command, make_job
+
+    job, receipt = make_job(source)
+    first = journal_candidates.save_review_input("topic", job["job_id"], command(job, receipt), "owner")[0]
+    ids = [first["candidate_id"]]
+    for i in range(1, count):
+        raw = json.dumps(dict(first["proposal"], title=f"Import {i}"))
+        ids.append(journal_candidates.save("topic", job["job_id"], raw, "owner")[0]["candidate_id"])
+    checks, reads = [], []
+    verify, read = inputs.validate_frozen, journal_candidates._read
+
+    def observe(value):
+        checks.append(value["receipt"]["receipt_id"])
+        return verify(value)
+
+    def observe_read(row, job):
+        reads.append(row["candidate_id"])
+        return read(row, job)
+
+    monkeypatch.setattr(inputs, "validate_frozen", observe)
+    monkeypatch.setattr(journal_candidates, "_read", observe_read)
+    for n in (1, 2):
+        page = repo.overview("topic", limit=100)
+        assert [item["candidate_id"] for item in page["items"]] == ids[::-1]
+        assert checks == [receipt["receipt_id"]] * n
+        assert reads == ids[::-1] * n
+
+
+def test_interleaved_jobs_preserve_order_and_reject_late_candidate_damage(source):
+    from app.domain.temporal_memory import digest
+    from tests.test_review_input_journal import command, make_job
+
+    saved = []
+    for name in ("first", "second"):
+        job, receipt = make_job(source, request=name, text=name)
+        saved.append(journal_candidates.save_review_input("topic", job["job_id"], command(job, receipt), "owner")[0])
+    assert saved[0]["job_id"] != saved[1]["job_id"]
+    first = saved[0]
+    saved.append(journal_candidates.save("topic", first["job_id"], json.dumps(first["proposal"]), "owner")[0])
+    assert [row["candidate_id"] for row in repo.overview("topic")["items"]] == [c["candidate_id"] for c in reversed(saved)]
+    first["citations"][0]["text"] += " altered"
+    with closing(connect_metadata_index()) as c, c:
+        c.execute("DROP TRIGGER journal_candidates_no_update")
+        c.execute("UPDATE journal_candidates SET payload_json=?, payload_digest=? WHERE candidate_id=?",
+                  (json.dumps(first), digest(first), first["candidate_id"]))
+    with pytest.raises(ValueError, match="integrity_invalid"):
+        repo.overview("topic")

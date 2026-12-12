@@ -9,7 +9,7 @@ import type { GapPreparationControls } from "./ReviewSourceCoverage";
 import { PaperPdfAttachment } from "./PaperPdfAttachment";
 
 type Scope = { root: string; topicId: string; paperVersionId: string };
-type Props = Scope & { onOpenPreparation?: (id: string) => void; onOpenReceipt?: (id: string) => void; gapPreparation?: GapPreparationControls };
+type Props = Scope & { preferredAttachmentId?: string; onOpenPreparation?: (id: string) => void; onOpenReceipt?: (id: string) => void; gapPreparation?: GapPreparationControls };
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string" && !!value.trim();
 const count = (value: unknown, minimum = 0): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
@@ -19,6 +19,7 @@ const pages = (value: number[] | null) => value === null ? "미확인" : value.l
 const key = (value: LocalPdf) => JSON.stringify([value.run_id, value.paper_id, value.pdf_sha256, ...(value.attachment_id ? [value.attachment_id] : [])]);
 const failure = (reason: unknown) => reason instanceof ApiError && reason.status === 403 ? "이 주제에 대한 읽기·수정 권한을 확인하세요. 입력과 보존 이력은 자동으로 변경하지 않았습니다." : reason instanceof Error ? reason.message : String(reason);
 const reasonLabel = (reason: string) => ({
+  review_pdf_text_quality_failed: "추출 텍스트에서 손상된 문자를 발견해 본문 사용을 차단했습니다. 원본 PDF는 보존되며 OCR이나 모델 호출은 자동으로 수행하지 않습니다.",
   review_pdf_source_missing: "연결된 로컬 PDF를 찾을 수 없습니다.", review_pdf_source_invalid: "PDF 파일·경로를 안전하게 확인할 수 없습니다.",
   review_pdf_source_too_large: "PDF가 로컬 추출 크기 한도를 넘습니다.", review_pdf_source_changed: "선택 당시와 PDF가 달라졌습니다. 목록을 다시 확인하세요.",
   review_pdf_extraction_failed: "PDF 텍스트 추출에 실패했습니다. OCR은 수행하지 않습니다.", review_pdf_extraction_conflict: "동일 추출의 저장 상태를 확인할 수 없습니다. 보존 이력을 다시 읽으세요.",
@@ -99,9 +100,9 @@ function Workspace(props: Props) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; readSequence.current += 1; }; }, []);
   useEffect(() => {
     let cancelled = false; setLoading(true); setFresh(false); setReadError("");
-    void getPdfExtractions(props.root).then(value => { const next = readInventory(value, props); if (!cancelled) { setListing(next); setFresh(true); setLoading(false); } }).catch(error => { if (!cancelled) { setReadError(failure(error)); setLoading(false); } });
+    void getPdfExtractions(props.root).then(value => { const next = readInventory(value, props); if (!cancelled) { setListing(next); if (props.preferredAttachmentId) { const preferred = next.pdfs.find(pdf => pdf.attachment_id === props.preferredAttachmentId); setChosen(current => current || (preferred ? key(preferred) : "")); } setFresh(true); setLoading(false); } }).catch(error => { if (!cancelled) { setReadError(failure(error)); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [props.root, props.topicId, props.paperVersionId, revision]);
+  }, [props.root, props.topicId, props.paperVersionId, props.preferredAttachmentId, revision]);
   const selected = listing?.pdfs.find(pdf => key(pdf) === chosen);
   async function save() {
     if (props.gapPreparation?.busy || busyRef.current || (!pending && (!fresh || !selected))) return;

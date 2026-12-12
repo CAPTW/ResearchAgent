@@ -6,7 +6,7 @@ from typing import Any
 
 from app.db.bootstrap import connect_metadata_index
 from app.domain import journal_exchange as domain
-from app.domain import generated_journal
+from app.domain import generated_journal, journal_review_input
 from app.domain import review_input_journal
 from app.domain.local_journal import references
 from app.domain.temporal_memory import digest
@@ -172,12 +172,39 @@ def listing(topic: str, job_id: str, page: int = 1, limit: int = 10) -> dict[str
         return dict(items=items, total=total, page=page, limit=limit)
 
 
-def _get(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str) -> dict[str, Any]:
-    job = _candidate(c, topic, job_id)
+def _get(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
+         job: dict[str, Any] | None = None) -> dict[str, Any]:
+    if job is None:
+        with journal_review_input.job_read():
+            return _bound_candidate(c, topic, job_id, candidate_id, _candidate(c, topic, job_id))
+    return _bound_candidate(c, topic, job_id, candidate_id, job)
+
+
+def _bound_candidate(c: sqlite3.Connection, topic: str, job_id: str, candidate_id: str,
+                     job: dict[str, Any]) -> dict[str, Any]:
+    if job["topic_id"] != topic or job["job_id"] != job_id:
+        raise ValueError("journal_candidate_integrity_invalid")
     row = c.execute("SELECT * FROM journal_candidates WHERE topic_id=? AND job_id=? AND candidate_id=?", (topic, job_id, candidate_id)).fetchone() if _exists(c) else None
     if row is None:
         raise KeyError(candidate_id)
     return _read(row, job)
+
+
+def citation_image(topic: str, job_id: str, candidate_id: str, citation_id: str) -> bytes:
+    with closing(connect_metadata_index(read_only=True)) as c, journal_review_input.job_read():
+        c.execute("BEGIN")
+        job = _candidate(c, topic, job_id)
+        candidate = _get(c, topic, job_id, candidate_id, job)
+        # Packet references include uncited material. Only citations actually
+        # bound to this validated manuscript may be opened.
+        matches = [ref for ref in candidate["citations"] if ref["citation_id"] == citation_id]
+        if len(matches) != 1 or matches[0]["kind"] != "review_input_image":
+            raise KeyError("citation_not_found")
+        ref = matches[0]
+        papers = [paper for paper in job["inputs"]["papers"] if paper["paper_version_id"] == ref["paper_version_id"]]
+        if len(papers) != 1:
+            raise ValueError("journal_candidate_integrity_invalid")
+        return journal_review_input.citation_image(papers[0], ref)
 
 
 def detail(topic: str, job_id: str, candidate_id: str) -> dict[str, Any]:

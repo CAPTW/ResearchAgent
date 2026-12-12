@@ -83,7 +83,7 @@ def _receipt_content(payload: dict[str, Any], packet: dict[str, Any], origin: st
     # source hash. Preserve the packet's None and only bridge that legacy case.
     packet_source_hash = packet.get("source_text_sha256")
     bound_source_hash = "" if packet_source_hash is None else packet_source_hash
-    if (packet.get("packet_version") not in {PACKET_VERSION, "ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5"}
+    if (packet.get("packet_version") not in {PACKET_VERSION, "ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5", "ai-review-packet-v6"}
             or any(packet.get(key) != payload[key] for key in ("topic_id", "paper_id"))
             or bound_source_hash != payload["source_text_sha256"]
             or scope.get("source", {}).get("run_id") != payload["run_id"]):
@@ -118,7 +118,22 @@ def _receipt_content(payload: dict[str, Any], packet: dict[str, Any], origin: st
     if isinstance(execution, dict) and (execution.get("adapter_id") == "xrml-codex-prepared-review"
                                       or execution.get("schema_version") in {"PREPARED_REVIEW_CLI_TRANSPORT_V1", "PREPARED_REVIEW_CLI_TRANSPORT_V2"}
                                       or codex_v2_manifest):
-        if execution.get("schema_version") == "PREPARED_REVIEW_CLI_TRANSPORT_V1" and execution.get("adapter_version") == "1":
+        if execution.get("schema_version") == "PREPARED_REVIEW_VISION_CAPTURE_TRANSPORT_V1" and execution.get("adapter_version") == "4":
+            from app.services.providers.codex_vision_completion import validate_transport as validate_vision_capture
+            validate_vision_capture(content, packet)
+        elif execution.get("schema_version") == "PREPARED_REVIEW_VISION_TRANSPORT_V4" and execution.get("adapter_version") == "4":
+            from app.services.providers.codex_prepared_review_vision_plan_v4 import validate_transport as validate_vision_v4_transport
+            validate_vision_v4_transport(content, packet)
+        elif execution.get("schema_version") == "PREPARED_REVIEW_VISION_TRANSPORT_V3" and execution.get("adapter_version") == "3":
+            from app.services.providers.codex_prepared_review_vision_plan_v3 import validate_transport as validate_vision_v3_transport
+            validate_vision_v3_transport(content, packet)
+        elif execution.get("schema_version") == "PREPARED_REVIEW_VISION_TRANSPORT_V2" and execution.get("adapter_version") == "2":
+            from app.services.providers.codex_prepared_review_vision_plan_v2 import validate_transport as validate_vision_v2_transport
+            validate_vision_v2_transport(content, packet)
+        elif execution.get("schema_version") == "PREPARED_REVIEW_VISION_TRANSPORT_V1" and execution.get("adapter_version") == "1":
+            from app.services.providers.codex_prepared_review_vision_plan import validate_transport as validate_vision_transport
+            validate_vision_transport(content, packet)
+        elif execution.get("schema_version") == "PREPARED_REVIEW_CLI_TRANSPORT_V1" and execution.get("adapter_version") == "1":
             from app.services.providers.codex_prepared_review_plan import validate_transport
             validate_transport(content, packet)
         elif execution.get("schema_version") == "PREPARED_REVIEW_CLI_TRANSPORT_V2" and execution.get("adapter_version") == "2":
@@ -233,7 +248,7 @@ def append_input_receipt_in(
 def upsert_draft(
     record: dict[str, Any], *, input_packet: dict[str, Any] | None = None, input_origin: str | None = None,
 ) -> dict[str, Any]:
-    if input_packet is not None and input_packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5"}:
+    if input_packet is not None and input_packet.get("packet_version") in {"ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5", "ai-review-packet-v6"}:
         raise ValueError("review_range_receipt_only")
     payload = _normalize_record(record)
     content = _receipt_content(payload, input_packet, input_origin) if input_packet is not None else None

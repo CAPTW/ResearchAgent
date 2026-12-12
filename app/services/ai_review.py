@@ -446,7 +446,7 @@ def validate_and_import_ai_review_drafts(
 
 
 def _run_id_for_packet(packet: dict[str, Any], topic_id: str) -> str:
-    if packet.get("packet_version") in {PACKET_VERSION, "ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5"}:
+    if packet.get("packet_version") in {PACKET_VERSION, "ai-review-packet-v3", "ai-review-packet-v4", "ai-review-packet-v5", "ai-review-packet-v6"}:
         return str(validate_packet(packet)["source"]["run_id"])
     existing_run = packet.get("existing_review", {}).get("run_id")
     if existing_run:

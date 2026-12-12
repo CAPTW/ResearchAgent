@@ -5,6 +5,7 @@ import * as api from "../../lib/api";
 import type { TransportDetail, TransportList } from "../../lib/reviewTransport";
 import { ReviewCodexExecution } from "../components/ReviewCodexExecution";
 import { ReviewTransport } from "../components/ReviewTransport";
+import { readCodexPaperPreview } from "../../lib/reviewCodexExecution";
 
 vi.mock("../../lib/api", async original => ({ ...await original<typeof api>(), fetchJson: vi.fn() }));
 const guid = "00000000-0000-4000-8000-000000000001";
@@ -181,4 +182,43 @@ it("offers keyboard-accessible preview and preparation without implicit executio
   for (let step = 0; step < 6 && document.activeElement !== target; step++) await user.tab();
   expect(document.activeElement).toBe(target); await user.keyboard("{Enter}"); await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(projectedReady));
   expect(posts().every(([path]) => path.endsWith("/codex-requests"))).toBe(true);
+});
+
+it.each(["", "정상🙂 본문"])("binds Codex page-image previews including an empty text extraction: %s", async bodyText => {
+  const size = Array.from(bodyText).length;
+  const page = { page_number: 2, mime_type: "image/png", width: 1, height: 1, image_bytes: 68, image_sha256: hash,
+    image_base64: "aGVsbG8=", text: bodyText, text_sha256: hash, text_status: bodyText ? "AVAILABLE" : "INVALID_CHARACTERS" };
+  const imageBinding = { filename: "page-2.png", page_number: 2, sha256: hash, bytes: 68, mime_type: "image/png", width: 1, height: 1 };
+  const vision = { policy: "PDF_PAGE_IMAGES_WITH_OPTIONAL_TEXT_V1", renderer: "fixture", document_page_count: 5, source_visual_sha256: hash, pages: [page] };
+  const visualPrepared = { ...prepared, schema_version: "PREPARED_REVIEW_REQUEST_V5", packet: { ...prepared.packet, packet_version: "ai-review-packet-v6",
+    source_preparation: { ...prepared.packet.source_preparation, selection: { start: 0, end: size, chars: size, sha256: hash },
+      source: { ...prepared.packet.source_preparation.source, source_chars: size } }, evidence_spans: [{ text: bodyText }], vision_preparation: { vision } } };
+  const visualManifest = { ...manifest, schema_version: "CODEX_PREPARED_REVIEW_VISION_CLI_V1", adapter_version: "1",
+    runtime_profile: "CODEX_PAPER_VISION_CLI_V1", image_delivery: "EXPLICIT_CLI_IMAGE_ARGUMENTS", input_modality: "PAGE_IMAGES_WITH_OPTIONAL_TEXT",
+    image_input_token_limit_enforced: false, stdin_sha256: bindingHash, image_attachments: [imageBinding] };
+  const shown = { ...preview, prepared: visualPrepared, manifest: visualManifest };
+  expect(readCodexPaperPreview(shown, preparationId, listing)).toEqual(shown);
+  expect(readCodexPaperPreview({ ...shown, manifest: { ...visualManifest, image_attachments: [{ ...imageBinding, sha256: bindingHash }] } }, preparationId, listing)).toBeNull();
+  expect(readCodexPaperPreview({ ...shown, manifest }, preparationId, listing)).toBeNull();
+  const current = { ...shown, manifest: { ...visualManifest, schema_version: "CODEX_PREPARED_REVIEW_VISION_CLI_V2", adapter_version: "2", runtime_profile: "CODEX_PAPER_VISION_CLI_V2" } };
+  expect(readCodexPaperPreview(current, preparationId, listing)).toEqual(current);
+  expect(readCodexPaperPreview({ ...current, manifest: { ...current.manifest, adapter_version: "1" } }, preparationId, listing)).toBeNull();
+  expect(readCodexPaperPreview({ ...current, manifest: { ...current.manifest, image_attachments: [{ ...imageBinding, sha256: bindingHash }] } }, preparationId, listing)).toBeNull();
+  const delimited = { ...shown, manifest: { ...visualManifest, schema_version: "CODEX_PREPARED_REVIEW_VISION_CLI_V3", adapter_version: "3", runtime_profile: "CODEX_PAPER_VISION_CLI_V3" } };
+  expect(readCodexPaperPreview(delimited, preparationId, listing)).toEqual(delimited);
+  expect(readCodexPaperPreview({ ...delimited, manifest: { ...delimited.manifest, runtime_profile: "CODEX_PAPER_VISION_CLI_V2" } }, preparationId, listing)).toBeNull();
+  const strict = { ...shown, manifest: { ...visualManifest, schema_version: "CODEX_PREPARED_REVIEW_VISION_CLI_V4", adapter_version: "4", runtime_profile: "CODEX_PAPER_VISION_CLI_V4",
+    builtin_tool_policy: "CLI_OWNED_NOT_ISOLATED", builtin_tools_disabled: false, image_generation: "DISABLED_BY_CONFIG", startup_update_check: false } };
+  expect(readCodexPaperPreview(strict, preparationId, listing)).toEqual(strict);
+  for (const patch of [{ adapter_version: "3" }, { builtin_tools_disabled: true }, { builtin_tool_policy: "ISOLATED" },
+    { image_generation: "ENABLED" }, { startup_update_check: true }, { image_attachments: [{ ...imageBinding, sha256: bindingHash }] }]) {
+    expect(readCodexPaperPreview({ ...strict, manifest: { ...strict.manifest, ...patch } }, preparationId, listing)).toBeNull();
+  }
+  vi.mocked(api.fetchJson).mockResolvedValueOnce(strict);
+  render(<ReviewCodexExecution {...props}/>);
+  fireEvent.click(screen.getByRole("button", { name: "Codex 검토 입력·실행 조건 확인" }));
+  expect(await screen.findByText(`원본 페이지 이미지와 정상 텍스트 ${size}자를 함께 전달합니다. 전체 문서 검토 완료를 뜻하지 않습니다.`)).toBeTruthy();
+  expect(screen.getByText(/일부 내장 도구는 비활성화되지 않았으며/)).toBeTruthy();
+  expect(screen.queryByText(/전달할 범위:/)).toBeNull();
+  expect(posts()).toHaveLength(0);
 });

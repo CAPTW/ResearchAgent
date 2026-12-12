@@ -8,7 +8,10 @@ from app.domain.review_execution import Prepare as OfflinePrepare, Scope
 from app.domain.review_preparation import encoded, sha
 from app.domain.review_range_input import build_packet
 from app.services.providers import codex_prepared_review_plan as cli, offline_prepared_review_plan as offline, openai_prepared_review_plan as http
-from app.services.providers import codex_prepared_review_plan_v2 as cli_v2
+from app.services.providers import codex_prepared_review_plan_v2 as cli_v2, codex_prepared_review_vision_plan as vision
+from app.services.providers import codex_prepared_review_vision_plan_v2 as vision_v2
+from app.services.providers import codex_prepared_review_vision_plan_v3 as vision_v3
+from app.services.providers import codex_prepared_review_vision_plan_v4 as vision_v4
 from app.services.providers import xai_prepared_review as xai
 from app.services.providers import anthropic_prepared_review as anthropic
 from app.services.providers import claude_prepared_review_plan as claude
@@ -35,7 +38,19 @@ def identity(scope: Scope, request: str) -> str:
 def build_manifest(prepared: dict[str, Any], manifest: dict[str, Any]) -> dict[str, Any]:
     """Rebuild an explicit known variant; no discovery or caller-selected adapter."""
     try:
-        if manifest["schema_version"] == cli.MANIFEST_SCHEMA:
+        if manifest["schema_version"] == vision_v4.MANIFEST_SCHEMA:
+            _, _, expected = vision_v4.build_plan(prepared, runtime_identity=manifest["runtime_identity"],
+                reasoning_effort=manifest["reasoning_effort"], timeout_seconds=manifest["timeout_seconds"])
+        elif manifest["schema_version"] == vision_v3.MANIFEST_SCHEMA:
+            _, _, expected = vision_v3.build_plan(prepared, runtime_identity=manifest["runtime_identity"],
+                reasoning_effort=manifest["reasoning_effort"], timeout_seconds=manifest["timeout_seconds"])
+        elif manifest["schema_version"] == vision_v2.MANIFEST_SCHEMA:
+            _, _, expected = vision_v2.build_plan(prepared, runtime_identity=manifest["runtime_identity"],
+                reasoning_effort=manifest["reasoning_effort"], timeout_seconds=manifest["timeout_seconds"])
+        elif manifest["schema_version"] == vision.MANIFEST_SCHEMA:
+            _, _, expected = vision.build_plan(prepared, runtime_identity=manifest["runtime_identity"],
+                reasoning_effort=manifest["reasoning_effort"], timeout_seconds=manifest["timeout_seconds"])
+        elif manifest["schema_version"] == cli.MANIFEST_SCHEMA:
             _, _, expected = cli.build_plan(prepared, runtime_identity=manifest["runtime_identity"],
                 reasoning_effort=manifest["reasoning_effort"], timeout_seconds=manifest["timeout_seconds"])
         elif manifest["schema_version"] == cli_v2.MANIFEST_SCHEMA:
@@ -112,6 +127,18 @@ def validate_record(value: dict[str, Any], record: dict[str, Any]) -> None:
         antigravity.validate_transport(record, value["prepared"]["packet"])
     elif manifest["schema_version"] == grok.MANIFEST_SCHEMA:
         grok.validate_transport(record, value["prepared"]["packet"])
+    elif manifest["schema_version"] == vision.MANIFEST_SCHEMA:
+        vision.validate_transport(record, value["prepared"]["packet"])
+    elif manifest["schema_version"] == vision_v2.MANIFEST_SCHEMA:
+        vision_v2.validate_transport(record, value["prepared"]["packet"])
+    elif manifest["schema_version"] == vision_v3.MANIFEST_SCHEMA:
+        vision_v3.validate_transport(record, value["prepared"]["packet"])
+    elif manifest["schema_version"] == vision_v4.MANIFEST_SCHEMA:
+        from app.services.providers import codex_vision_completion as capture
+        if record["validation"]["execution"].get("schema_version") == capture.SCHEMA:
+            capture.validate_transport(record, value["prepared"]["packet"])
+        else:
+            vision_v4.validate_transport(record, value["prepared"]["packet"])
     elif manifest["schema_version"] == cli_v2.MANIFEST_SCHEMA:
         cli_v2.validate_transport(record, value["prepared"]["packet"])
     else:

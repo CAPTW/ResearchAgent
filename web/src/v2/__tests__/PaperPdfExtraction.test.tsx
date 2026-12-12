@@ -179,6 +179,7 @@ it("keeps an unresolved range save and its replay body intact when independent P
 });
 
 it.each([
+  ["review_pdf_text_quality_failed", /손상된 문자를 발견해 본문 사용을 차단했습니다/],
   ["review_pdf_engine_unavailable", /로컬 PDF 추출 엔진\(PyMuPDF\)이 필요합니다/],
   ["review_pdf_encrypted", /암호화된 PDF는 로컬 추출을 지원하지 않습니다/],
   ["review_pdf_page_limit_exceeded", /PDF가 페이지 수 상한을 넘습니다/],

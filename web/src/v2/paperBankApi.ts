@@ -201,9 +201,9 @@ export function getTopicPaperDetail(topicId: string, paperVersionId: string) {
 
 export type ReviewInputScope = {
   schema_version: string;
-  source?: { run_id: string; paper_id: string; recorded_source_sha256: string | null; preserved_text_sha256: string; preserved_text_chars: number | null; document_chars: number | null; coordinate_space?: "PREPARED_SELECTION_CODEPOINTS" };
-  components?: Array<{ json_pointer: string; text_sha256: string; chars: number; source_start: number | null; source_end: number | null; mapping: "exact" | "unknown" }>;
-  covered_stored_chars?: number;
+  source?: { run_id: string; paper_id: string; recorded_source_sha256: string | null; preserved_text_sha256: string; preserved_text_chars: number | null; document_chars: number | null; coordinate_space?: "PREPARED_SELECTION_CODEPOINTS" | "ORIGINAL_PDF_PAGES" };
+  components?: Array<{ json_pointer: string; text_sha256: string; chars: number; source_start: number | null; source_end: number | null; mapping: "exact" | "unknown" | "page_image" }>;
+  covered_stored_chars?: number; selected_page_numbers?: number[]; document_page_count?: number;
   document_coverage?: string; full_document_review?: string; packet_payload_sha256?: string;
 };
 export type ReviewInputSummary = {
